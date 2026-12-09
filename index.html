@@ -669,7 +669,7 @@ td{border-bottom:1px solid #243049}
     <div class="secthead" id="pressHead"><h2>프레스 라인</h2><div class="rule"></div><span class="note">타일을 누르면 상세 정보가 열립니다</span></div>
     <div class="bays" id="bays"></div>
     <div id="warnBox"></div>
-    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><div class="rule"></div><span class="note" id="rackNote"></span></div>
+    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><span class="note" style="margin-left:8px">랙을 누르면 수정할 수 있습니다</span><div class="rule"></div><span class="note" id="rackNote"></span></div>
     <div class="racks zoned" id="racks"></div>
   </section>
 
@@ -1704,8 +1704,8 @@ function renderBoard(){
     const l=byRack[k]||[], un=k==='미지정';
     const nm=l.filter(x=>x.ms).length;
     const ri=rackInfo(k), ov=ri.cap>0 && l.length>ri.cap, fl=ri.cap>0 && l.length===ri.cap;
-    if(!l.length) return `<div class="rack empty"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
-    return `<div class="rack${nm||ov||un?' ms':''}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
+    if(!l.length) return `<div class="rack empty" data-rk="${esc(k)}"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
+    return `<div class="rack${nm||ov||un?' ms':''}" data-rk="${esc(k)}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
       <div class="rn">${l.length}건${ri.cap>0?` <span style="color:${ov?'#ff9b98':fl?'#f0c065':'var(--tx3)'}">/ ${ri.cap}</span>`:''}${nm?` · <span style="color:#ff9b98;font-weight:700">불일치 ${nm}</span>`:''}${ov?` · <span style="color:#ff9b98;font-weight:700">초과</span>`:''}</div>
       ${ri.desc?`<div style="font-size:10px;color:var(--tx3);margin:-3px 0 5px">${esc(ri.desc)}</div>`:''}
       <ul${un?' style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:3px 14px"':''}>${(un?l:l.slice(0,7)).map(m=>`<li title="${esc(m.pn)}${m.mn?' · '+esc(m.mn):''}" style="${m.ms?'color:#ff9b98;':''}${m.inactive?'opacity:.55':''}"><span class="num" style="color:var(--tx3)">${esc(m.mn||'—')}</span> ${esc(m.pn)}</li>`).join('')}
@@ -1715,6 +1715,7 @@ function renderBoard(){
   const zones=[]; RACKS.forEach(k=>{ const z=rackInfo(k).zone||rkZone(k); let g=zones.find(x=>x.z===z); if(!g) zones.push(g={z,ks:[]}); g.ks.push(k); });
   $('#racks').innerHTML = zones.map(g=>`<div class="rkzone"><div class="zl">${esc(g.z)}</div><div class="zr">${g.ks.map(tile).join('')}</div></div>`).join('')
     + (unN?`<div class="rkzone"><div class="zl" style="font-size:12px">미지정</div><div class="zr">${tile('미지정')}</div></div>`:'');
+  if(!S.au.on) $$('#racks .rack[data-rk]').forEach(r=>{ r.style.cursor='pointer'; r.title='눌러서 이 랙의 금형 지정위치 수정'; r.onclick=()=>openRack(r.dataset.rk); });
 
   TABS.forEach(([k])=>{ if(k==='board') return;
     const e=$('#tc-'+k); if(!e) return;
@@ -1969,6 +1970,72 @@ function openMove(key,loc){
   showNow(); window.scrollTo({top:0,behavior:'smooth'});
 }
 function closeM(){ $('#mask').classList.remove('on'); }
+
+/* ═══ 보관장 수정 : 랙을 눌러 그 랙의 금형 지정위치를 바꾸거나, 다른 금형을 이 랙으로 옮긴다 ═══
+   · 보관함 금형의 지정위치(rack)만 바꾼다 — 설비 장착/반납은 교체 화면에서
+   · 변경마다 이동 이력('이동', 보관장 A → B · 사유)을 남긴다 */
+let RE={code:'', rows:[]};
+const reKey=m=>m.pn+'|'+(m.mn||'');
+function reStored(){ return S.master.filter(m=>m.loc===STORE && !isMarker(m)); }
+function openRack(code){
+  if(S.au?.on) return;
+  const inR=m=>code==='미지정' ? !(m.rack && RACKS.includes(m.rack)) : m.rack===code;
+  RE={code, rows:reStored().filter(inR).sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')).map(m=>({k:reKey(m), to:code==='미지정'?'':code}))};
+  $('#mTitle').textContent = code==='미지정' ? '랙 미지정 금형 — 지정위치 등록' : `보관장 ${code} 수정`;
+  reRender();
+  $('#mask').classList.add('on');
+}
+function reRender(){
+  const code=RE.code, ri=code==='미지정'?null:rackInfo(code);
+  const rkSel=(v)=>`<option value="">${code==='미지정'?'지정위치 선택':'랙 미지정으로'}</option>`+RACKS.map(r=>`<option value="${r}"${r===v?' selected':''}>${r}</option>`).join('');
+  const inList=new Set(RE.rows.map(r=>r.k));
+  const cand=reStored().filter(m=>!inList.has(reKey(m)))
+    .sort((a,b)=>(a.rack?1:0)-(b.rack?1:0) || (a.mn||'~').localeCompare(b.mn||'~'));
+  const rows=RE.rows.map((r,i)=>{ const m=S.master.find(x=>reKey(x)===r.k); if(!m) return '';
+    const from=m.rack&&RACKS.includes(m.rack)?m.rack:'미지정', chg=(r.to||'미지정')!==from;
+    return `<tr${chg?' style="background:rgba(240,192,101,.08)"':''}>
+      <td class="num">${esc(m.mn||'—')}</td><td>${esc(m.pn)}${m.inactive?' <span class="chip n" style="font-size:10px">비가동</span>':''}</td>
+      <td class="num" style="color:var(--tx3)">${esc(from)}</td>
+      <td><select onchange="RE.rows[${i}].to=this.value;reRender()" style="min-width:120px">${rkSel(r.to)}</select></td></tr>`; }).join('');
+  const nChg=reChanges().length;
+  $('#mBody').innerHTML=`
+    ${ri?`<div style="font-size:12.5px;color:var(--tx2);margin-bottom:10px">${[ri.desc?esc(ri.desc):'', ri.cap>0?`수용 ${ri.cap}건`:'', `현재 ${reStored().filter(m=>m.rack===code).length}건`].filter(Boolean).join(' · ')}</div>`:''}
+    <div class="tw" style="max-height:46vh;overflow:auto"><table>
+      <thead><tr><th>금형번호</th><th>품번</th><th>현재 랙</th><th>지정위치</th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="4" class="empty">${code==='미지정'?'랙 미지정 금형이 없습니다':'이 랙에 등록된 금형이 없습니다'}</td></tr>`}</tbody></table></div>
+    ${code==='미지정'?'':`<div style="display:flex;gap:8px;margin:12px 0;align-items:center;flex-wrap:wrap">
+      <select id="reAdd" style="flex:1;min-width:220px"><option value="">이 랙으로 옮길 금형 선택 (보관함 금형)</option>${
+        cand.map(m=>`<option value="${esc(reKey(m))}">${esc(m.mn||'—')} · ${esc(m.pn)}  [${esc(m.rack&&RACKS.includes(m.rack)?m.rack:'랙 미지정')}]</option>`).join('')}</select>
+      <button class="btn sm" onclick="reAddRow()">추가</button></div>`}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+      <select id="reWhy" style="max-width:180px"><option>실물 확인</option><option>보관장 재배치</option><option>입력 오류 정정</option></select>
+      <span style="font-size:12px;color:var(--tx3)">설비 장착·반납은 [금형 교체]에서 등록합니다</span>
+      <button class="btn pri" style="margin-left:auto" onclick="reSave()" ${nChg?'':'disabled'}>저장${nChg?` (${nChg}건)`:''}</button>
+    </div>`;
+}
+function reAddRow(){
+  const k=$('#reAdd')?.value; if(!k) return toast('옮길 금형을 선택하세요',true);
+  RE.rows.push({k, to:RE.code}); reRender();
+}
+function reChanges(){
+  return RE.rows.map(r=>({r, m:S.master.find(x=>reKey(x)===r.k)}))
+    .filter(({r,m})=>m && m.loc===STORE && (r.to||'')!==(m.rack&&RACKS.includes(m.rack)?m.rack:''));
+}
+async function reSave(){
+  const ch=reChanges(); if(!ch.length) return toast('바뀐 내용이 없습니다',true);
+  if(ch.some(({r})=>!r.to) && !confirm(`${ch.filter(({r})=>!r.to).length}건을 '랙 미지정'으로 바꿉니다. 계속할까요?`)) return;
+  if(!needPin()) return;
+  const why=$('#reWhy')?.value||'', by=S.me||'', now=new Date().toISOString();
+  ch.forEach(({r,m})=>{
+    const from=m.rack&&RACKS.includes(m.rack)?m.rack:'미지정';
+    m.rack=r.to; m.at=now;
+    S.hist.push({pn:m.pn,mn:m.mn,loc:STORE,rack:r.to,at:now,by,kind:'이동',m4:false,
+      note:`보관장 ${from} → ${r.to||'미지정'}${why?' · '+why:''}`});
+  });
+  await Promise.all([saveMaster(), saveHist()]);
+  toast(`보관장 지정위치 ${ch.length}건 변경`);
+  closeM(); renderAll();
+}
 
 async function saveMove(){
   const [pn,mn]=($('#mvMold').value||'|').split('|');
