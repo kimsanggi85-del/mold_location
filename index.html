@@ -514,6 +514,15 @@ main{max-width:1680px;padding:18px 24px}
 .rack li{font-size:13px;color:var(--tx2)}
 .rack li::before{background:var(--cC)}
 .rack.ms{border-color:var(--cR)}
+/* 보관장 배치 : 구역별 한 줄 */
+.racks.zoned{display:flex;flex-direction:column;gap:10px}
+.rkzone{display:flex;gap:10px;align-items:stretch}
+.rkzone .zl{flex:0 0 40px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--tileB);color:#fff;font-size:20px;font-weight:800;text-align:center;line-height:1.1}
+.rkzone .zr{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.rack.empty{opacity:.45;border-style:dashed}
+.rack.empty .rc{font-size:15px}
+@media(max-width:700px){ .rkzone .zr{grid-template-columns:1fr 1fr} .rkzone .zl{flex-basis:30px;font-size:16px} }
+@media print{ .rkzone .zr{grid-template-columns:repeat(6,1fr)!important;gap:5px} .rkzone .zl{background:#eee!important;color:#000!important} .rack.empty{display:none} }
 
 /* 공통 컨트롤 */
 .btn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--tx)}
@@ -661,7 +670,7 @@ td{border-bottom:1px solid #243049}
     <div class="bays" id="bays"></div>
     <div id="warnBox"></div>
     <div class="secthead" id="rackHead"><h2>금형 보관장</h2><div class="rule"></div><span class="note" id="rackNote"></span></div>
-    <div class="racks" id="racks"></div>
+    <div class="racks zoned" id="racks"></div>
   </section>
 
   <!-- 금형 조회 -->
@@ -1687,20 +1696,23 @@ function renderBoard(){
   const byRack={}; const stored=S.master.filter(m=>m.loc===STORE && !isMarker(m));
   stored.forEach(m=>{ (byRack[m.rack && RACKS.includes(m.rack)?m.rack:'미지정'] ||= []).push(m); });
   Object.values(byRack).forEach(l=>l.sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')||a.pn.localeCompare(b.pn)));
-  const keys=[...RACKS,'미지정'].filter(k=>byRack[k]);
   const unN=(byRack['미지정']||[]).length;
-  $('#rackNote').textContent = `${keys.length-(unN?1:0)}개 랙 · ${stored.length}건 보관`+(unN?` · 랙 미지정 ${unN}건`:'');
-  $('#racks').innerHTML = keys.map(k=>{
-    const l=byRack[k];
+  $('#rackNote').textContent = `${RACKS.length}개 랙 (사용 ${RACKS.filter(k=>byRack[k]).length}) · ${stored.length}건 보관`+(unN?` · 랙 미지정 ${unN}건`:'');
+  const tile=k=>{
+    const l=byRack[k]||[], un=k==='미지정';
     const nm=l.filter(x=>x.ms).length;
     const ri=rackInfo(k), ov=ri.cap>0 && l.length>ri.cap, fl=ri.cap>0 && l.length===ri.cap;
-    const un=k==='미지정';
+    if(!l.length) return `<div class="rack empty"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
     return `<div class="rack${nm||ov||un?' ms':''}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
       <div class="rn">${l.length}건${ri.cap>0?` <span style="color:${ov?'#ff9b98':fl?'#f0c065':'var(--tx3)'}">/ ${ri.cap}</span>`:''}${nm?` · <span style="color:#ff9b98;font-weight:700">불일치 ${nm}</span>`:''}${ov?` · <span style="color:#ff9b98;font-weight:700">초과</span>`:''}</div>
       ${ri.desc?`<div style="font-size:10px;color:var(--tx3);margin:-3px 0 5px">${esc(ri.desc)}</div>`:''}
       <ul${un?' style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:3px 14px"':''}>${(un?l:l.slice(0,7)).map(m=>`<li title="${esc(m.pn)}${m.mn?' · '+esc(m.mn):''}" style="${m.ms?'color:#ff9b98;':''}${m.inactive?'opacity:.55':''}"><span class="num" style="color:var(--tx3)">${esc(m.mn||'—')}</span> ${esc(m.pn)}</li>`).join('')}
       ${!un&&l.length>7?`<li style="color:var(--tx3)">외 ${l.length-7}건</li>`:''}</ul></div>`;
-  }).join('');
+  };
+  /* 실제 보관장 배치대로 : 구역(A·B·C·D…)별 한 줄, 빈 랙도 표시 */
+  const zones=[]; RACKS.forEach(k=>{ const z=rackInfo(k).zone||rkZone(k); let g=zones.find(x=>x.z===z); if(!g) zones.push(g={z,ks:[]}); g.ks.push(k); });
+  $('#racks').innerHTML = zones.map(g=>`<div class="rkzone"><div class="zl">${esc(g.z)}</div><div class="zr">${g.ks.map(tile).join('')}</div></div>`).join('')
+    + (unN?`<div class="rkzone"><div class="zl" style="font-size:12px">미지정</div><div class="zr">${tile('미지정')}</div></div>`:'');
 
   TABS.forEach(([k])=>{ if(k==='board') return;
     const e=$('#tc-'+k); if(!e) return;
@@ -3752,7 +3764,8 @@ function applyBoardFilter(){
     b.classList.toggle('f-hide',!ok); if(ok) nb++; });
   $$('#racks .rack').forEach(r=>{
     const ok=storeOn && (!q || r.textContent.toLowerCase().includes(q));
-    r.classList.toggle('f-hide',!ok); if(ok) nr++; });
+    r.classList.toggle('f-hide',!ok); if(ok && !r.matches('.empty')) nr++; });
+  $$('#racks .rkzone').forEach(z=>z.style.display=z.querySelector('.rack:not(.f-hide)')?'':'none');
   const sh=(id,on)=>{ const e=$(id); if(e) e.style.display=on?'':'none'; };
   sh('#pressHead',pressOn); sh('#bays',pressOn); sh('#rackHead',storeOn); sh('#racks',storeOn);
   const c=$('#bcnt'); if(c) c.textContent=(q||f!=='all')?`프레스 ${nb} · 보관 구역 ${nr}`:'';
