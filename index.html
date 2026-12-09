@@ -1469,19 +1469,29 @@ function mesPanel(){
       <div class="wlist">${d.unreg.map(x=>`<button disabled style="cursor:default" title="MES ${esc(x.r.pn||'')} · ${esc(x.r.mn)}">${esc(x.loc)}<b>MES ${esc(x.r.mn)}${x.cand.length
         ? ' ↔ 현황판 '+x.cand.map(c=>`${esc(c.pn)} (${esc(c.mn||'금형번호 없음')})`).join(', ')
         : ' · '+esc(x.r.pn||'')+' 미등록'}</b></button>`).join('')}</div>`:''}
-    ${d.wrong.length?`<div style="margin-top:12px"><button class="btn pri sm" onclick="mesApply()">MES 기준 반영 (${d.wrong.length}건)</button></div>`:''}
+    ${(d.wrong.length||d.stale.length)?`<div style="margin-top:12px"><button class="btn pri sm" onclick="mesApply()">MES 기준 반영 (장착 ${d.wrong.length}건 · 반납 ${d.stale.length}건)</button></div>`:''}
   </div>`;
 }
 async function mesApply(){
   await fetchAll();          // 다른 기기의 최신 현황판을 먼저 받는다 (덮어쓰기 방지)
   await mesLoad();
   const d=mesDiff();
-  if(!d.wrong.length) return toast('반영할 불일치가 없습니다');
-  if(!confirm(`MES 생산실적 기준으로 ${d.wrong.length}건을 장착 처리합니다.\n\n`+
-    d.wrong.map(x=>`· ${x.m.pn} (${x.m.mn}) : ${x.m.loc||'—'}${x.m.rack?' '+x.m.rack:''} → ${x.loc}`).join('\n')+
-    `\n\n계속할까요?`)) return;
+  // 장착할 호기에 남아 있는 금형 = 반납 대상 (MES 가 그 호기에서 다른 금형을 생산 중)
+  const offs=[];
+  d.wrong.forEach(({loc,r,m})=>S.master.forEach(y=>{ if(y.loc===loc && y!==m && !isMarker(y) && !movedAfter(y,r) && !offs.some(o=>o.m===y)) offs.push({loc,r,m:y}); }));
+  d.stale.forEach(x=>{ if(!offs.some(o=>o.m===x.m)) offs.push(x); });
+  if(!d.wrong.length && !offs.length) return toast('반영할 불일치가 없습니다');
+  if(!confirm(`MES 생산실적 기준으로 위치를 바꿉니다.\n\n`+
+    (d.wrong.length?`[장착 ${d.wrong.length}건]\n`+d.wrong.map(x=>`· ${x.m.pn} (${x.m.mn}) : ${x.m.loc||'—'}${x.m.rack?' '+x.m.rack:''} → ${x.loc}`).join('\n')+'\n\n':'')+
+    (offs.length?`[반납 ${offs.length}건 — 그 호기에 남아 있던 금형]\n`+offs.map(x=>`· ${x.m.pn} (${x.m.mn||'—'}) : ${x.loc} → ${STORE}${x.m.rack?' '+x.m.rack:''}`).join('\n')+'\n\n':'')+
+    `계속할까요?`)) return;
   if(!needPin()) return;
   const now=new Date().toISOString();
+  offs.forEach(({loc,r,m})=>{
+    m.loc=STORE; m.at=now;
+    S.hist.push({pn:m.pn, mn:m.mn, loc:STORE, rack:m.rack||'', at:now, by:S.me, kind:'반납', m4:false,
+      note:`${loc} 탈착 · MES 생산실적 대조 반영 (${r.mn} ${r.ymd} ${r.st}~${r.end} 생산)${m.rack?'':' · 보관위치 미확인(실사 시 확정)'}`});
+  });
   d.wrong.forEach(({loc,r,m})=>{
     const from=(m.loc||'—')+(m.rack?' '+m.rack:'');
     const wasInact=!!m.inactive;
@@ -1491,7 +1501,27 @@ async function mesApply(){
       note:`MES 생산실적 대조 반영 (${r.ymd} ${r.st}~${r.end} 생산 · 기존 ${from})${wasInact?' · 비가동 해제(장착)':''}`});
   });
   await Promise.all([saveMaster(), saveHist()]);
-  toast(`MES 기준 ${d.wrong.length}건 장착 반영 — 남은 금형은 교체 화면에서 반납 처리하세요`);
+  toast(`MES 기준 반영 — 장착 ${d.wrong.length}건 · 반납 ${offs.length}건`);
+  renderAll();
+}
+
+/* 중복 장착 호기 : MES 장착 금형만 남기고 나머지 반납 */
+async function dupFix(mc){
+  await fetchAll();
+  const mm=mesMoldFor(mc), list=mountedOn(mc);
+  const keep=mm && list.find(m=>mnSame(m.mn,mm.mn));
+  if(!keep){ toast('MES 금형이 이 호기 장착 목록에 없습니다 — 교체 화면에서 정리하세요',true); return openSwap(mc); }
+  const offs=list.filter(m=>m!==keep && !isMarker(m));
+  if(!offs.length) return toast('정리할 금형이 없습니다');
+  if(!confirm(`${mc} — ${mm.src} 금형 ${keep.mn} (${keep.pn}) 만 남기고\n아래 ${offs.length}건을 보관함으로 반납합니다.\n\n`+
+    offs.map(m=>`· ${m.pn} (${m.mn||'—'})${m.rack?' → '+m.rack:''}`).join('\n')+`\n\n계속할까요?`)) return;
+  if(!needPin()) return;
+  const now=new Date().toISOString();
+  offs.forEach(m=>{ m.loc=STORE; m.at=now;
+    S.hist.push({pn:m.pn, mn:m.mn, loc:STORE, rack:m.rack||'', at:now, by:S.me, kind:'반납', m4:false,
+      note:`${mc} 탈착 · 중복 장착 정리 (${mm.src} ${mm.mn})${m.rack?'':' · 보관위치 미확인(실사 시 확정)'}`}); });
+  const ok=(await Promise.all([saveMaster(), saveHist()])).every(Boolean);
+  toast(ok?`${mc} 중복 장착 정리 — 반납 ${offs.length}건`:'저장 실패 — 연결을 확인하세요', !ok);
   renderAll();
 }
 
@@ -1589,9 +1619,11 @@ function renderBoard(){
   $('#warnBox').innerHTML = pendPanel + mesPanel() + inactPanel + (dups.length ? `<div class="warnpanel">
     <h4>중복 장착 ${dups.length}개 호기</h4>
     <p>한 호기에 두 건 이상의 금형이 장착 상태로 남아 있습니다. 금형을 교체할 때 탈착 금형을 반납 처리하지 않아 누적된 것입니다.
-       호기를 눌러 교체 화면에서 정리하면, 탈착 금형이 보관장으로 반납 기록되면서 해소됩니다.</p>
-    <div class="wlist">${dups.map(mc=>
-      `<button onclick="openSwap('${esc(mc)}')">${esc(mc)}<b>${byLoc[mc].length}건</b></button>`).join('')}</div>
+       <strong>[MES 기준 정리]</strong>는 MES가 그 호기에 걸어 둔 금형만 남기고 나머지를 보관함으로 반납합니다(본인 PIN 필요).
+       MES 금형이 목록에 없으면 호기를 눌러 교체 화면에서 정리하세요.</p>
+    <div class="wlist">${dups.map(mc=>{ const mm=mesMoldFor(mc), keep=mm && byLoc[mc].find(m=>mnSame(m.mn,mm.mn));
+      return `<button onclick="openSwap('${esc(mc)}')">${esc(mc)}<b>${byLoc[mc].length}건</b></button>`+
+        (keep?`<button onclick="dupFix('${esc(mc)}')" title="MES ${esc(mm.mn)} 남기고 반납">${esc(mc)}<b>MES 기준 정리 · ${esc(keep.mn)} 유지</b></button>`:''); }).join('')}</div>
   </div>` : '');
 
   if(S.au.on){ renderWalkTiles(); }
@@ -2623,6 +2655,7 @@ async function mesRun(manual){
     st.mesAt=mes.map(x=>x.updated_at||'').sort().slice(-1)[0]||'';
     if(await mesAutoFillMn(mes)) st.rows=mesCompare(mes);
     await mesAutoRelease(mes);
+    if(await mesAutoPlace(mes)){ st.rows=mesCompare(mes); renderAll(); }
   }catch(e){ st.err=(e&&e.message)||'조회 실패'; if(manual) toast('MES 대조 실패 — '+st.err, true); }
   finally{ _mesBusy=false; }
   renderMes();
@@ -2666,6 +2699,61 @@ async function mesAutoFillMn(mes){
   if(!done.length) return false;
   await Promise.all([saveMaster(), saveHist()]);
   toast(`금형번호 자동 지정 — ${done.join(', ')} (MES 생산 중 금형)`);
+  return true;
+}
+/* ── MES 기준 자동 위치 변경 ──
+   MES 설비현황에서 호기가 가동 중(마지막 타발 15분 이내)이고 그 금형이 현황판에 등록돼 있으면,
+   ① 금형이 다른 위치(보관함·다른 호기)에 있으면 그 호기 장착으로 옮기고
+   ② 그 호기에 남아 있던 다른 금형은 보관함으로 반납한다 (중복 장착 정리).
+   시운전 몇 타로 옮겨지지 않도록 5분 간격 대조에서 두 번 연속 같은 상태일 때만 반영하고,
+   마지막 타발 뒤에 현황판에서 옮긴 금형(사람이 더 최근에 등록)은 건드리지 않는다. 이력은 '자동(MES)' */
+const MES_PLACE_GAP = 4*60*1000;
+function mesPlacePlan(mes){
+  const out=[], now=Date.now();
+  for(const x of mes){
+    const mc=MACHINES.find(m=>hoOf(m)===x.ho); if(!mc || !x.current_mold || mcStatus(mc)) continue;
+    const last=x.last_shot_at ? new Date(x.last_shot_at).getTime() : 0;
+    if(!x.is_producing || !last || now-last>15*60*1000) continue;
+    const m=masterByMold(x.current_mold); if(!m) continue;
+    const after=y=>!!y.at && new Date(y.at).getTime()>last;
+    if(after(m) && m.loc!==mc) continue;                  // 생산 뒤 사람이 옮긴 금형
+    const move = m.loc!==mc ? m : null;
+    const offs = S.master.filter(y=>y.loc===mc && y!==m && !isMarker(y) && !after(y));
+    if(move || offs.length) out.push({k:mc+'|'+mnNorm(x.current_mold), mc, x, m, move, offs});
+  }
+  return out;
+}
+async function mesAutoPlace(mes){
+  const st=mesState(); st.placeSeen ||= {};
+  const now=Date.now(), plan=mesPlacePlan(mes), keys=new Set(plan.map(p=>p.k));
+  Object.keys(st.placeSeen).forEach(k=>{ if(!keys.has(k)) delete st.placeSeen[k]; });
+  const ready=plan.filter(p=>{ const f=st.placeSeen[p.k]; if(!f){ st.placeSeen[p.k]=now; return false; } return now-f>=MES_PLACE_GAP; });
+  if(!ready.length) return false;
+  await fetchAll();                          // 다른 기기가 먼저 반영했는지 최신 현황판으로 다시 계산 (덮어쓰기 방지)
+  const go=mesPlacePlan(mes).filter(p=>ready.some(r=>r.k===p.k));
+  if(!go.length) return false;
+  const at=new Date().toISOString(), msg=[];
+  go.forEach(({mc,x,m,move,offs})=>{
+    const shot=fmt(x.last_shot_at);
+    offs.forEach(y=>{
+      y.loc=STORE; y.at=at;
+      S.hist.push({pn:y.pn, mn:y.mn, loc:STORE, rack:y.rack||'', at, by:'자동(MES)', kind:'반납', m4:false,
+        note:`${mc} 탈착 · MES 설비현황 ${x.current_mold} 생산 확인(${shot})${y.rack?'':' · 보관위치 미확인(실사 시 확정)'}`});
+      msg.push(`${mc} ${y.mn||y.pn} 반납`);
+    });
+    if(move){
+      const from=(m.loc||'—')+(m.rack?' '+m.rack:''), wasInact=!!m.inactive;
+      m.loc=mc; m.rack=''; m.at=at;
+      if(wasInact){ delete m.inactive; delete m.inactiveAt; delete m.inactiveBy; delete m.inactiveNote; }
+      S.hist.push({pn:m.pn, mn:m.mn, loc:mc, rack:'', at, by:'자동(MES)', kind:'장착', m4:false,
+        note:`MES 설비현황 생산 확인(${shot}) · 기존 ${from}${wasInact?' · 비가동 해제(장착)':''}`});
+      msg.push(`${mc} ${m.mn} 장착`);
+    }
+  });
+  go.forEach(p=>delete st.placeSeen[p.k]);
+  await Promise.all([saveMaster(), saveHist()]);
+  toast('MES 기준 자동 위치 변경 — '+msg.join(', '));
+  push('금형 위치 현황판', 'MES 기준 자동 위치 변경\n'+msg.join('\n'));
   return true;
 }
 /* 설비 상태(설비 수리 등)가 지정된 호기에서 MES 가동이 감지되면 상태를 자동 해제한다.
@@ -3566,6 +3654,7 @@ function tick(){
   fillLists(); renderAll(); renderMe();
   await connect();             // 서버 동기화
   mesLoad(); setInterval(mesLoad, MES_POLL);   // MES 생산실적 대조 (5분 주기)
+  mesRun(false); setInterval(()=>mesRun(false), MES_POLL);   // MES 설비현황 대조 + 자동 위치 변경 (5분 주기)
   fillLists(); renderAll(); renderReg(); sbInfo(); renderMe(); renderFixList(); renderNtfy(); renderRackList();
   applyTabHash();
   window.addEventListener('hashchange', applyTabHash);
