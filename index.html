@@ -645,6 +645,28 @@ td{border-bottom:1px solid #243049}
   #auBody label{white-space:nowrap;margin-right:4px!important;font-size:9.5px!important}
   .card h3,.card p{color:#222!important}
 }
+/* ══ 랙 식별표 (A4) ══ */
+#rkPrint{display:none}
+@media print{
+  body.rkprint > *:not(#rkPrint){display:none!important}
+  body.rkprint{background:#fff!important}
+  body.rkprint #rkPrint{display:block!important}
+  .rkl{height:270mm;display:flex;flex-direction:column;color:#000;break-after:page;page-break-after:always;overflow:hidden}
+  .rkl:last-child{break-after:auto;page-break-after:auto}
+  .rkl-top{display:flex;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:3mm;font-size:13pt;font-weight:700}
+  .rkl-main{display:flex;align-items:center;gap:6mm;margin:6mm 0 5mm}
+  .rkl-code{flex:1;min-width:0;font-size:110pt;font-weight:900;line-height:1;letter-spacing:-2pt;white-space:nowrap}
+  .rkl-desc{font-size:15pt;font-weight:600;letter-spacing:0;margin-top:4mm;color:#333}
+  .rkl-qr{flex:0 0 60mm;text-align:center;font-size:9.5pt;line-height:1.4}
+  .rkl-qr svg{width:56mm;height:56mm;display:block;margin:0 auto 2mm}
+  .rkl-t{width:100%;border-collapse:collapse;font-size:12pt}
+  .rkl-t th,.rkl-t td{border:1px solid #000;padding:2mm 3mm;text-align:left;height:7mm}
+  .rkl-t th{background:#eee!important}
+  .rkl-t .n{width:12mm;text-align:center}
+  .rkl.dense .rkl-t{font-size:10.5pt}.rkl.dense .rkl-t th,.rkl.dense .rkl-t td{padding:1.3mm 2mm;height:auto}
+  .rkl.xdense .rkl-t{font-size:8.5pt}.rkl.xdense .rkl-t th,.rkl.xdense .rkl-t td{padding:.4mm 1.5mm}
+  .rkl-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:9.5pt;border-top:1px solid #000;padding-top:2mm}
+}
 </style>
 </head>
 <body>
@@ -692,7 +714,7 @@ td{border-bottom:1px solid #243049}
     <div class="secthead" id="pressHead"><h2>프레스 라인</h2><div class="rule"></div><span class="note">타일을 누르면 상세 정보가 열립니다</span></div>
     <div class="bays" id="bays"></div>
     <div id="warnBox"></div>
-    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><span class="note" style="margin-left:8px">랙을 누르면 수정할 수 있습니다</span><div class="rule"></div><span class="note" id="rackNote"></span></div>
+    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><span class="note" style="margin-left:8px">랙을 누르면 수정할 수 있습니다</span><div class="rule"></div><span class="note" id="rackNote"></span><button class="btn sm noprint" style="margin-left:10px" onclick="openRackLabelPick()">랙 식별표 인쇄</button></div>
     <div class="racks zoned" id="racks"></div>
   </section>
 
@@ -1086,6 +1108,7 @@ td{border-bottom:1px solid #243049}
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="rkPrint"></div>
 
 <script>
 /* ═══ 내장 시드 데이터 ═══ */
@@ -1264,6 +1287,14 @@ function openTab(k){
 /* 알림 클릭 링크(#t=탭) → 해당 탭으로 이동 후 주소창 정리 */
 function applyTabHash(){
   const h=location.hash;
+  if(h.startsWith('#rk=')){
+    const code=decodeURIComponent(h.slice(4));
+    history.replaceState(null,'',location.pathname+location.search);
+    openTab('board');
+    if(!RACKS.includes(code)) return toast(`등록되지 않은 랙입니다 : ${code}`,true);
+    setTimeout(()=>{ openRack(code); toast(`보관장 ${code} — 지정위치를 바꾸고 저장하세요 (PIN 확인)`); },200);
+    return;
+  }
   if(!h.startsWith('#t=')) return;
   openTab(decodeURIComponent(h.slice(3)));
   history.replaceState(null,'',location.pathname+location.search);
@@ -2033,7 +2064,8 @@ function reRender(){
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
       <select id="reWhy" style="max-width:180px"><option>실물 확인</option><option>보관장 재배치</option><option>입력 오류 정정</option></select>
       <span style="font-size:12px;color:var(--tx3)">설비 장착·반납은 [금형 교체]에서 등록합니다</span>
-      <button class="btn pri" style="margin-left:auto" onclick="reSave()" ${nChg?'':'disabled'}>저장${nChg?` (${nChg}건)`:''}</button>
+      ${code==='미지정'?'':`<button class="btn" style="margin-left:auto" onclick="printRackLabels(['${esc(code)}'])" title="이 랙의 A4 식별표(QR 포함)를 인쇄합니다">식별표 인쇄</button>`}
+      <button class="btn pri" style="${code==='미지정'?'margin-left:auto':''}" onclick="reSave()" ${nChg?'':'disabled'}>저장${nChg?` (${nChg}건)`:''}</button>
     </div>`;
 }
 function reAddRow(){
@@ -2043,6 +2075,59 @@ function reAddRow(){
 function reChanges(){
   return RE.rows.map(r=>({r, m:S.master.find(x=>reKey(x)===r.k)}))
     .filter(({r,m})=>m && m.loc===STORE && (r.to||'')!==(m.rack&&RACKS.includes(m.rack)?m.rack:''));
+}
+
+/* ═══ 랙 식별표 (A4 1장/랙) : 랙 번호 + 보관 금형 목록 + QR(스캔 → 앱에서 그 랙 수정 창) ═══
+   · QR 은 이 기기에서 직접 만든다 (lib/qrcode-generator, 외부 서비스로 주소를 보내지 않음)
+   · QR 주소 : 현황판 주소#rk=랙코드 → 접속하면 그 랙의 [보관장 수정] 창이 열린다 */
+function loadQrLib(){
+  if(window.qrcode) return Promise.resolve(true);
+  return new Promise(res=>{ const s=document.createElement('script'); s.src='lib/qrcode-generator-1.4.4.js';
+    s.onload=()=>res(!!window.qrcode); s.onerror=()=>res(false); document.head.appendChild(s); });
+}
+const rackLink = code => location.origin+location.pathname+'#rk='+encodeURIComponent(code);
+function qrSvg(text){ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
+async function printRackLabels(codes){
+  codes=(codes||[]).filter(c=>RACKS.includes(c));
+  if(!codes.length) return toast('인쇄할 랙을 선택하세요',true);
+  if(S.au?.on) return toast('실사를 마치거나 취소한 뒤 인쇄하세요',true);
+  if(!/^https?:$/.test(location.protocol) && !confirm('지금 화면이 파일로 열려 있어 QR 로 접속할 수 없습니다.\n현황판 웹 주소로 접속한 뒤 인쇄하세요.\n\n그래도 인쇄할까요?')) return;
+  if(!await loadQrLib()) return toast('QR 생성 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요',true);
+  const org=$('#printHead .ph2 span')?.textContent||'', stamp=stampText().split('　·　')[0];
+  const stored=S.master.filter(m=>m.loc===STORE && !isMarker(m));
+  $('#rkPrint').innerHTML=codes.map(code=>{
+    const l=stored.filter(m=>m.rack===code).sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')||a.pn.localeCompare(b.pn));
+    const ri=rackInfo(code), rows=Math.max(l.length+3, 12), dense=rows>17?(rows>25?' dense xdense':' dense'):'';
+    const tr=Array.from({length:rows},(_,i)=>{ const m=l[i];
+      return `<tr><td class="n">${i+1}</td><td>${m?esc(m.mn||'—'):''}</td><td>${m?esc(m.pn):''}</td><td>${m&&m.inactive?'비가동':''}</td></tr>`; }).join('');
+    return `<section class="rkl${dense}">
+      <div class="rkl-top"><span>금형 보관장 식별표</span><span>${esc(org)}</span></div>
+      <div class="rkl-main">
+        <div class="rkl-code">${esc(code)}<div class="rkl-desc">${esc(ri.desc||('보관장 '+(ri.zone||rkZone(code))+'열'))}${ri.cap>0?` · 수용 ${ri.cap}건`:''}</div></div>
+        <div class="rkl-qr">${qrSvg(rackLink(code))}<div><b>QR 스캔 → 금형 위치 현황판</b><br>이 랙 금형 확인 · 지정위치 수정</div></div>
+      </div>
+      <table class="rkl-t"><thead><tr><th class="n">No</th><th style="width:30%">금형번호</th><th>품번</th><th style="width:14%">비고</th></tr></thead><tbody>${tr}</tbody></table>
+      <div class="rkl-foot"><span>보관 ${l.length}건</span><span>${esc(stamp)}</span><span>금형 입출고·이동 시 QR 로 수정 후 재출력</span></div>
+    </section>`;
+  }).join('');
+  document.body.classList.add('rkprint');
+  const done=()=>{ document.body.classList.remove('rkprint'); $('#rkPrint').innerHTML=''; window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done);
+  setTimeout(()=>window.print(),150);
+}
+function openRackLabelPick(){
+  const used=new Set(S.master.filter(m=>m.loc===STORE && !isMarker(m) && m.rack).map(m=>m.rack));
+  $('#mTitle').textContent='랙 식별표 인쇄 (A4 · 랙당 1장)';
+  $('#mBody').innerHTML=`
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=true)">전체</button>
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=x.dataset.used==='1')">보관 중인 랙만</button>
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=false)">해제</button></div>
+    <div id="rkPick" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px">${
+      RACKS.map(r=>`<label class="chk" style="margin:0;padding:6px 8px"><input type="checkbox" value="${esc(r)}" data-used="${used.has(r)?1:0}" ${used.has(r)?'checked':''}><span>${esc(r)} <small style="color:var(--tx3)">${S.master.filter(m=>m.loc===STORE&&m.rack===r&&!isMarker(m)).length}건</small></span></label>`).join('')}</div>
+    <p class="hint" style="margin:12px 0 0">각 장에 랙 번호, 보관 금형 목록, QR 이 찍힙니다. QR 을 휴대폰으로 찍으면 현황판이 열리고 그 랙의 수정 창이 바로 뜹니다 (저장은 PIN 확인).</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn pri" onclick="printRackLabels($$('#rkPick input:checked').map(x=>x.value)); closeM();">인쇄</button></div>`;
+  $('#mask').classList.add('on');
 }
 async function reSave(){
   const ch=reChanges(); if(!ch.length) return toast('바뀐 내용이 없습니다',true);
