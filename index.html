@@ -514,6 +514,15 @@ main{max-width:1680px;padding:18px 24px}
 .rack li{font-size:13px;color:var(--tx2)}
 .rack li::before{background:var(--cC)}
 .rack.ms{border-color:var(--cR)}
+/* 보관장 배치 : 구역별 한 줄 */
+.racks.zoned{display:flex;flex-direction:column;gap:10px}
+.rkzone{display:flex;gap:10px;align-items:stretch}
+.rkzone .zl{flex:0 0 40px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--tileB);color:#fff;font-size:20px;font-weight:800;text-align:center;line-height:1.1}
+.rkzone .zr{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.rack.empty{opacity:.45;border-style:dashed}
+.rack.empty .rc{font-size:15px}
+@media(max-width:700px){ .rkzone .zr{grid-template-columns:1fr 1fr} .rkzone .zl{flex-basis:30px;font-size:16px} }
+@media print{ .rkzone .zr{grid-template-columns:repeat(6,1fr)!important;gap:5px} .rkzone .zl{background:#eee!important;color:#000!important} .rack.empty{display:none} }
 
 /* 공통 컨트롤 */
 .btn{background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-size:14px;color:var(--tx)}
@@ -661,7 +670,7 @@ td{border-bottom:1px solid #243049}
     <div class="bays" id="bays"></div>
     <div id="warnBox"></div>
     <div class="secthead" id="rackHead"><h2>금형 보관장</h2><div class="rule"></div><span class="note" id="rackNote"></span></div>
-    <div class="racks" id="racks"></div>
+    <div class="racks zoned" id="racks"></div>
   </section>
 
   <!-- 금형 조회 -->
@@ -1177,11 +1186,22 @@ function cfCell(a, gi){
 /* 승인 대기 건수 */
 function pendCount(){ return S.audit.filter(a=>!a.cf).length; }
 
+/* 실사 기록 라벨 : 지연 실시분은 대상월을 함께 표시 (실시일은 그대로) */
+const auLbl=a=>`${a.cd||a.ym}${a.late&&a.ym?` (${+a.ym.slice(5,7)}월분 지연)`:''}`;
+const prevYm=()=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
+/* 지난달 설비 실사 누락 여부 (운영 시작 이전 달은 제외) */
+function prevEqMiss(){
+  const pv=prevYm(), k=a=>(a.ym||a.cd||'').slice(0,7);
+  if(!S.audit.some(a=>k(a) && k(a)<pv)) return '';
+  return S.audit.some(a=>a.scope==='설비' && k(a)===pv) ? '' : pv;
+}
+
 /* ── 확인자 사후 승인 ── */
 async function approveAudit(i){
   const a=S.audit[i]; if(!a) return;
   if(a.cf) return toast('이미 확인 완료된 기록입니다');
-  if(!confirm(`${a.cd||a.ym} · ${a.scope||'전수'} 실사 결과를 승인합니다.\n\n`
+  if(!confirm(`${auLbl(a)} · ${a.scope||'전수'} 실사 결과를 승인합니다.\n\n`
     +`점검자 : ${a.by||'—'}\n대상 ${a.total}건 · 일치 ${a.match} · 불일치 ${a.miss}\n\n`
     +`내역을 확인하셨습니까?  ([상세] 버튼으로 먼저 확인할 수 있습니다)`)) return;
   const s=signConfirm(a.by);
@@ -1483,14 +1503,14 @@ async function mesApply(){
   if(!d.wrong.length && !offs.length) return toast('반영할 불일치가 없습니다');
   if(!confirm(`MES 생산실적 기준으로 위치를 바꿉니다.\n\n`+
     (d.wrong.length?`[장착 ${d.wrong.length}건]\n`+d.wrong.map(x=>`· ${x.m.pn} (${x.m.mn}) : ${x.m.loc||'—'}${x.m.rack?' '+x.m.rack:''} → ${x.loc}`).join('\n')+'\n\n':'')+
-    (offs.length?`[반납 ${offs.length}건 — 그 호기에 남아 있던 금형]\n`+offs.map(x=>`· ${x.m.pn} (${x.m.mn||'—'}) : ${x.loc} → ${STORE}${x.m.rack?' '+x.m.rack:''}`).join('\n')+'\n\n':'')+
+    (offs.length?`[반납 ${offs.length}건 — 그 호기에 남아 있던 금형]\n`+offs.map(x=>`· ${x.m.pn} (${x.m.mn||'—'}) : ${x.loc} → ${STORE}${homeRack(x.m)?' '+homeRack(x.m):' (랙 미확인)'}`).join('\n')+'\n\n':'')+
     `계속할까요?`)) return;
   if(!needPin()) return;
   const now=new Date().toISOString();
   offs.forEach(({loc,r,m})=>{
-    m.loc=STORE; m.at=now;
+    const rn=toStore(m); m.at=now;
     S.hist.push({pn:m.pn, mn:m.mn, loc:STORE, rack:m.rack||'', at:now, by:S.me, kind:'반납', m4:false,
-      note:`${loc} 탈착 · MES 생산실적 대조 반영 (${r.mn} ${r.ymd} ${r.st}~${r.end} 생산)${m.rack?'':' · 보관위치 미확인(실사 시 확정)'}`});
+      note:`${loc} 탈착 · MES 생산실적 대조 반영 (${r.mn} ${r.ymd} ${r.st}~${r.end} 생산)${rn}`});
   });
   d.wrong.forEach(({loc,r,m})=>{
     const from=(m.loc||'—')+(m.rack?' '+m.rack:'');
@@ -1514,12 +1534,12 @@ async function dupFix(mc){
   const offs=list.filter(m=>m!==keep && !isMarker(m));
   if(!offs.length) return toast('정리할 금형이 없습니다');
   if(!confirm(`${mc} — ${mm.src} 금형 ${keep.mn} (${keep.pn}) 만 남기고\n아래 ${offs.length}건을 보관함으로 반납합니다.\n\n`+
-    offs.map(m=>`· ${m.pn} (${m.mn||'—'})${m.rack?' → '+m.rack:''}`).join('\n')+`\n\n계속할까요?`)) return;
+    offs.map(m=>`· ${m.pn} (${m.mn||'—'})${homeRack(m)?' → '+homeRack(m):' → 랙 미확인'}`).join('\n')+`\n\n계속할까요?`)) return;
   if(!needPin()) return;
   const now=new Date().toISOString();
-  offs.forEach(m=>{ m.loc=STORE; m.at=now;
+  offs.forEach(m=>{ const rn=toStore(m); m.at=now;
     S.hist.push({pn:m.pn, mn:m.mn, loc:STORE, rack:m.rack||'', at:now, by:S.me, kind:'반납', m4:false,
-      note:`${mc} 탈착 · 중복 장착 정리 (${mm.src} ${mm.mn})${m.rack?'':' · 보관위치 미확인(실사 시 확정)'}`}); });
+      note:`${mc} 탈착 · 중복 장착 정리 (${mm.src} ${mm.mn})${rn}`}); });
   const ok=(await Promise.all([saveMaster(), saveHist()])).every(Boolean);
   toast(ok?`${mc} 중복 장착 정리 — 반납 ${offs.length}건`:'저장 실패 — 연결을 확인하세요', !ok);
   renderAll();
@@ -1546,7 +1566,7 @@ function renderBoard(){
   const inStore = S.master.filter(m=>m.loc===STORE);
   const staleP  = S.master.filter(m=>m.loc && m.loc!==STORE && !m.fix && grade(m.at)>=2);
   const fixed   = S.master.filter(m=>m.fix);
-  const noRack  = inStore.filter(m=>!m.rack);
+  const noRack  = inStore.filter(m=>!m.rack && !isMarker(m));
 
   const byLoc={}; S.master.forEach(m=>{ if(!m.loc) return; (byLoc[m.loc] ||= []).push(m); });
   const dups = MACHINES.filter(mc=>(byLoc[mc]||[]).length>1);
@@ -1556,7 +1576,7 @@ function renderBoard(){
   const tg = S.master.filter(m=>m.loc && m.loc!==STORE);
   const dn = tg.filter(m=>S.au.res[key(m)]).length;
   $('#auBar').innerHTML = S.au.on ? `<div class="aubar">
-      <h3>${esc(S.au.ym)} 실사 진행 중</h3>
+      <h3>${esc(S.au.ym)} 실사 진행 중${S.au.late?' <span class="chip w" title="실시일은 오늘 날짜로 기록됩니다">지연 실시</span>':''}</h3>
       <span class="prog num">${dn} / ${tg.length}</span>
       <div class="pbar"><i style="width:${tg.length?dn/tg.length*100:0}%"></i></div>
       <input type="date" id="auCdIn" value="${esc(S.au.cd)}" title="점검일자" style="max-width:150px">
@@ -1593,7 +1613,7 @@ function renderBoard(){
     <div class="kpi g"><div class="k">설비 장착</div><div class="v num">${onPress.length}</div><div class="s">가동 프레스 ${new Set(onPress.map(m=>m.loc)).size}호기</div></div>
     <div class="kpi ${miss.length?'b':'g'}"><div class="k">위치 불일치</div><div class="v num">${miss.length}</div><div class="s">${miss.length?'보정 필요':'실사 일치'}</div></div>
     <div class="kpi ${dups.length?'b':'g'}"><div class="k">중복 장착</div><div class="v num">${dups.length}</div><div class="s">1호기 1금형 위반</div></div>
-    <div class="kpi"><div class="k">보관장</div><div class="v num">${inStore.length}</div><div class="s">지정위치 미지정 ${noRack.length}건</div></div>
+    <div class="kpi"><div class="k">보관장</div><div class="v num">${inStore.filter(m=>!isMarker(m)).length}</div><div class="s">지정위치 미지정 ${noRack.length}건</div></div>
     <div class="kpi ${staleP.length?'b':'g'}"><div class="k">장착 ${AGE_BAD}일 초과</div><div class="v num">${staleP.length}</div><div class="s">${staleP.length?'반납 기록 누락 의심':`정상 · 고정 ${fixed.length}건 제외`}</div></div>
     ${(()=>{ if(!MESNOW.ok) return ''; const md=mesDiff(), n=md.wrong.length+md.unreg.length;
       return `<div class="kpi ${n?'b':'g'}"><div class="k">MES 대조</div><div class="v num">${n}</div><div class="s">${n?'불일치 '+md.wrong.length+' · 미등록 '+md.unreg.length:'생산 '+md.ok+'건 일치'}</div></div>`; })()}
@@ -1606,7 +1626,7 @@ function renderBoard(){
        확인자가 내용을 검토하고 승인해야 심사 증빙으로 인정됩니다.
        아래를 누르면 승인 창이 열립니다 — <strong>확인자 본인 PIN</strong>이 필요합니다.</p>
     <div class="wlist">${pend.map(x=>
-      `<button onclick="approveAudit(${x.i})">${esc(x.a.cd||x.a.ym)} ${esc(x.a.scope||'전수')}<b>${esc(x.a.by||'—')}</b></button>`).join('')}</div>
+      `<button onclick="approveAudit(${x.i})">${esc(auLbl(x.a))} ${esc(x.a.scope||'전수')}<b>${esc(x.a.by||'—')}</b></button>`).join('')}</div>
   </div>` : '';
 
   const inH = (typeof mesInactiveHits==='function') ? mesInactiveHits() : [];
@@ -1672,19 +1692,27 @@ function renderBoard(){
   }).join('');
   if(!S.au.on) $$('.bay').forEach(b=>b.onclick=()=>openDetail(b.dataset.loc));
 
-  const byRack={}; S.master.filter(m=>m.loc===STORE).forEach(m=>{ (byRack[m.rack||'미지정'] ||= []).push(m); });
-  const keys=[...RACKS,'미지정'].filter(k=>byRack[k]);
-  $('#rackNote').textContent = `${keys.length}개 구역 · ${S.master.filter(m=>m.loc===STORE).length}건 보관`;
-  $('#racks').innerHTML = keys.map(k=>{
-    const l=byRack[k];
+  /* 보관장 : 랙(지정위치)별 정리 — 설비상태 표시용 항목(설비 수리·계획 정지 등)은 제외, 랙 안은 금형번호순 */
+  const byRack={}; const stored=S.master.filter(m=>m.loc===STORE && !isMarker(m));
+  stored.forEach(m=>{ (byRack[m.rack && RACKS.includes(m.rack)?m.rack:'미지정'] ||= []).push(m); });
+  Object.values(byRack).forEach(l=>l.sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')||a.pn.localeCompare(b.pn)));
+  const unN=(byRack['미지정']||[]).length;
+  $('#rackNote').textContent = `${RACKS.length}개 랙 (사용 ${RACKS.filter(k=>byRack[k]).length}) · ${stored.length}건 보관`+(unN?` · 랙 미지정 ${unN}건`:'');
+  const tile=k=>{
+    const l=byRack[k]||[], un=k==='미지정';
     const nm=l.filter(x=>x.ms).length;
     const ri=rackInfo(k), ov=ri.cap>0 && l.length>ri.cap, fl=ri.cap>0 && l.length===ri.cap;
-    return `<div class="rack${nm||ov?' ms':''}"><div class="rc num">${esc(k)}</div>
+    if(!l.length) return `<div class="rack empty"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
+    return `<div class="rack${nm||ov||un?' ms':''}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
       <div class="rn">${l.length}건${ri.cap>0?` <span style="color:${ov?'#ff9b98':fl?'#f0c065':'var(--tx3)'}">/ ${ri.cap}</span>`:''}${nm?` · <span style="color:#ff9b98;font-weight:700">불일치 ${nm}</span>`:''}${ov?` · <span style="color:#ff9b98;font-weight:700">초과</span>`:''}</div>
       ${ri.desc?`<div style="font-size:10px;color:var(--tx3);margin:-3px 0 5px">${esc(ri.desc)}</div>`:''}
-      <ul>${l.slice(0,7).map(m=>`<li title="${esc(m.pn)}" ${m.ms?'style="color:#ff9b98"':''}>${esc(m.pn)}</li>`).join('')}
-      ${l.length>7?`<li style="color:var(--tx3)">외 ${l.length-7}건</li>`:''}</ul></div>`;
-  }).join('');
+      <ul${un?' style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:3px 14px"':''}>${(un?l:l.slice(0,7)).map(m=>`<li title="${esc(m.pn)}${m.mn?' · '+esc(m.mn):''}" style="${m.ms?'color:#ff9b98;':''}${m.inactive?'opacity:.55':''}"><span class="num" style="color:var(--tx3)">${esc(m.mn||'—')}</span> ${esc(m.pn)}</li>`).join('')}
+      ${!un&&l.length>7?`<li style="color:var(--tx3)">외 ${l.length-7}건</li>`:''}</ul></div>`;
+  };
+  /* 실제 보관장 배치대로 : 구역(A·B·C·D…)별 한 줄, 빈 랙도 표시 */
+  const zones=[]; RACKS.forEach(k=>{ const z=rackInfo(k).zone||rkZone(k); let g=zones.find(x=>x.z===z); if(!g) zones.push(g={z,ks:[]}); g.ks.push(k); });
+  $('#racks').innerHTML = zones.map(g=>`<div class="rkzone"><div class="zl">${esc(g.z)}</div><div class="zr">${g.ks.map(tile).join('')}</div></div>`).join('')
+    + (unN?`<div class="rkzone"><div class="zl" style="font-size:12px">미지정</div><div class="zr">${tile('미지정')}</div></div>`:'');
 
   TABS.forEach(([k])=>{ if(k==='board') return;
     const e=$('#tc-'+k); if(!e) return;
@@ -1779,7 +1807,7 @@ function showNow(){
 function syncMvRack(){
   const [pn,mn]=($('#mvMold').value||'|').split('|');
   const m=S.master.find(x=>x.pn===pn&&x.mn===mn); if(!m) return;
-  $('#mvRack').value = ($('#mvLoc').value===STORE && m.rack && RACKS.includes(m.rack)) ? m.rack : '';
+  $('#mvRack').value = $('#mvLoc').value===STORE ? homeRack(m) : '';
 }
 /* ── 설비 금형 교체 ── */
 function mountedOn(mc){
@@ -1832,9 +1860,9 @@ function showMounted(){
     const tag = ri.cap>0 ? `  ${u}/${ri.cap}${u>=ri.cap?'  만재':''}` : '';
     return `<option value="${r}">${r}${tag}</option>`; }).join('');
   $('#swCur').innerHTML = list.length ? list.map((m,i)=>`
-    <div class="dismount keep" data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}" data-home="${esc(m.rack||'')}">
+    <div class="dismount keep" data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}" data-home="${esc(homeRack(m))}">
       <div class="dm"><span class="dp">${esc(m.pn)}</span><span class="dd num">${esc(m.mn||'—')} · ${fmt(m.at)}</span></div>
-      <div class="cur">현재 <strong>${esc(mc)}</strong> 장착 중${m.rack?` · 지정 보관위치 <strong style="color:var(--steel)">${esc(m.rack)}</strong>`:' · 지정 보관위치 없음'}
+      <div class="cur">현재 <strong>${esc(mc)}</strong> 장착 중${homeRack(m)?` · 지정 보관위치 <strong style="color:var(--steel)">${esc(homeRack(m))}</strong>`:' · 지정 보관위치 없음'}
         <label style="float:right;cursor:pointer;color:${m.fix?'var(--ok)':'var(--tx3)'}">
           <input type="checkbox" ${m.fix?'checked':''} onchange="toggleFix('${esc(key(m))}')"
             style="vertical-align:-2px;accent-color:var(--ok)"> 전용 고정</label></div>
@@ -2113,7 +2141,7 @@ function renderAudit(){
   });
   auSum();
   $('#auLog').innerHTML = S.audit.length ? S.audit.map((a,i)=>
-    `<tr><td class="num" style="font-weight:600">${esc(a.cd||a.ym)}</td><td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td><td class="num" style="color:var(--tx3)">${fmt(a.at)}</td><td class="num">${a.total}</td>
+    `<tr><td class="num" style="font-weight:600">${esc(auLbl(a))}</td><td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td><td class="num" style="color:var(--tx3)">${fmt(a.at)}</td><td class="num">${a.total}</td>
      <td class="num">${a.match}</td><td class="num">${a.miss}</td>
      <td><span class="chip ${a.miss===0?'g':a.miss<=2?'w':'b'}">${a.total?(a.match/a.total*100).toFixed(1):'0.0'}%</span></td>
      <td>${a.by?sigTxt(a.by,a.byProxy):'—'}</td>
@@ -2275,8 +2303,8 @@ function fixedCount(a){
 }
 
 function renderReg(){
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4);
-  const AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4);
+  const AM=a=>Number((a.ym||a.cd||'').slice(5,7));
   const yrs=[...new Set(S.audit.map(AY).filter(Boolean))].sort().reverse();
   const now=String(new Date().getFullYear());
   if(!yrs.includes(now)) yrs.unshift(now);
@@ -2308,7 +2336,7 @@ function renderReg(){
     if(hit.length){
       const t=hit.reduce((s,a)=>s+a.total,0), m=hit.reduce((s,a)=>s+a.match,0);
       const r=t?m/t*100:0;
-      return `<span class="mx ${r>=98?'done':r>=90?'warn':'miss'}" title="${hit.map(x=>x.cd||x.ym).join(', ')} · 일치율 ${r.toFixed(1)}%">${Math.round(r)}</span>`;
+      return `<span class="mx ${r>=98?'done':r>=90?'warn':'miss'}"${hit.some(x=>x.late)?' style="outline:2px dashed var(--amber);outline-offset:-2px"':''} title="${hit.map(x=>auLbl(x)).join(', ')} · 일치율 ${r.toFixed(1)}%">${Math.round(r)}</span>`;
     }
     const past = Number(Y)<Number(now) || (Y===now && mo<=new Date().getMonth()+1);
     if(isPlan) return `<span class="mx ${past?'miss':'plan'}" title="${past?'미실시':'예정'}">${past?'✕':'○'}</span>`;
@@ -2333,7 +2361,7 @@ function renderReg(){
     const r=a.total?a.match/a.total*100:0;
     const gi=S.audit.indexOf(a);
     return `<tr><td class="num" style="color:var(--tx3)">${list.length-i}</td>
-      <td class="num" style="font-weight:600">${esc(a.cd||a.ym)}</td>
+      <td class="num" style="font-weight:600">${esc(auLbl(a))}</td>
       <td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td>
       <td class="num" style="color:var(--tx3)">${fmt(a.at)}</td>
       <td class="num">${a.total}</td><td class="num">${a.match}</td><td class="num">${a.miss}</td>
@@ -2367,7 +2395,7 @@ function showAudit(i){
   let d=[];
   try{ d = typeof a.detail==='string' ? JSON.parse(a.detail||'[]') : (a.detail||[]); }catch(e){ d=[]; }
   const ng=d.filter(x=>x.v==='ng'), ok=d.filter(x=>x.v==='ok');
-  $('#mTitle').textContent = `${a.cd||a.ym} 실사 결과 (${a.scope||'전수'})`;
+  $('#mTitle').textContent = `${auLbl(a)} 실사 결과 (${a.scope||'전수'})`;
   $('#mBody').innerHTML = `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;
          padding:10px 12px;border-radius:9px;background:var(--bg2);border:1px solid var(--bd)">
@@ -2384,7 +2412,7 @@ function showAudit(i){
           <div class="k">${k}</div><div class="v num" style="font-size:19px">${v}</div></div>`).join('')}
     </div>
     <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">
-      점검일자 <strong>${esc(a.cd||a.ym)}</strong> · 입력일시 ${fmt(a.at)} · 점검자 <strong>${esc(a.by||'—')}</strong>${a.cf?` · 확인자 <strong>${esc(a.cf)}</strong>`:''}
+      점검일자 <strong>${esc(a.cd||a.ym)}</strong>${a.late?` · 대상월 <strong>${esc(a.ym)}</strong> <span class="chip w" style="font-size:10px">지연 실시</span>`:''} · 입력일시 ${fmt(a.at)} · 점검자 <strong>${esc(a.by||'—')}</strong>${a.cf?` · 확인자 <strong>${esc(a.cf)}</strong>`:''}
     </div>
     ${!d.length ? `<div class="empty" style="padding:24px">이 기록에는 상세 내역이 저장되어 있지 않습니다.<br>
         <span style="font-size:11.5px">(상세 저장 기능 적용 이전 기록)</span></div>` : `
@@ -2573,6 +2601,20 @@ const mnSame = (a,b)=>{ a=mnNorm(a); b=mnNorm(b); if(!a||!b) return false; if(a=
 const masterByMold = mold => S.master.find(m=>mnNorm(m.mn) && mnNorm(m.mn)===mnNorm(mold)) || S.master.find(m=>mnSame(m.mn,mold)) || null;
 const hoOf = loc => { const m=String(loc||'').match(/^(\d+)/); return m?Number(m[1]):null; };
 /* 금형이 아닌 설비 상태 표시용 항목 (설비 수리-1, 계획 정지-2, 비가동(3) …) — 호기에 걸어 두면 그 호기의 상태 표시로 본다 */
+/* 지정 보관위치(랙) : 장착 중에는 rack 이 비므로, 반납 시 마지막으로 보관했던 랙을 이력에서 찾는다 */
+function homeRack(m){
+  if(!m) return '';
+  if(m.rack && RACKS.includes(m.rack)) return m.rack;
+  let best=null;
+  for(const h of S.hist){ if(h.pn===m.pn && (h.mn||'')===(m.mn||'') && h.rack && RACKS.includes(h.rack) && (!best || (h.at||'')>(best.at||''))) best=h; }
+  return best ? best.rack : '';
+}
+/* 보관함으로 반납 : 지정 랙 자동 지정 → 이력 비고 문구 반환 */
+function toStore(m){
+  const had=!!(m.rack && RACKS.includes(m.rack)), r=homeRack(m);
+  m.loc=STORE; m.rack=r;
+  return r ? (had?'':` · 지정 보관위치 ${r}(이력 기준)`) : ' · 보관위치 미확인(실사 시 확정)';
+}
 const isMarker = m => !!m && !(m.mn||'').trim() && /^(설비 수리|계획 정지|비가동|단발공정|생산품 T\/O|개발품 T\/O|T\/O)/.test(String(m.pn||'').trim());
 
 async function mesFetch(){
@@ -2736,9 +2778,9 @@ async function mesAutoPlace(mes){
   go.forEach(({mc,x,m,move,offs})=>{
     const shot=fmt(x.last_shot_at);
     offs.forEach(y=>{
-      y.loc=STORE; y.at=at;
+      const rn=toStore(y); y.at=at;
       S.hist.push({pn:y.pn, mn:y.mn, loc:STORE, rack:y.rack||'', at, by:'자동(MES)', kind:'반납', m4:false,
-        note:`${mc} 탈착 · MES 설비현황 ${x.current_mold} 생산 확인(${shot})${y.rack?'':' · 보관위치 미확인(실사 시 확정)'}`});
+        note:`${mc} 탈착 · MES 설비현황 ${x.current_mold} 생산 확인(${shot})${rn}`});
       msg.push(`${mc} ${y.mn||y.pn} 반납`);
     });
     if(move){
@@ -2839,7 +2881,7 @@ function kstNow(){
 function ntIssues(){
   const out=[], now=new Date(), M=now.getMonth()+1, D=now.getDate(), Y=String(now.getFullYear());
   const P=PLAN(), on=ntCfg().items;
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4), AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4), AM=a=>Number((a.ym||a.cd||'').slice(5,7));
   const onPress=S.master.filter(m=>m.loc && m.loc!==STORE);
   const miss=S.master.filter(m=>m.ms);
   const dups=MACHINES.filter(mc=>S.master.filter(m=>m.loc===mc).length>1);
@@ -3106,7 +3148,7 @@ function renderRackList(){
 function rackSum(){
   const rows=rackMaster();
   const inStore=S.master.filter(m=>m.loc===STORE);
-  const noRack=inStore.filter(m=>!m.rack).length;
+  const noRack=inStore.filter(m=>!m.rack && !isMarker(m)).length;
   const over=rows.filter(r=>rackOver(r.code)).length;
   const cap=rows.reduce((t,r)=>t+(Number(r.cap)||0),0);
   const e=$('#rkSum');
@@ -3173,7 +3215,7 @@ function walkStatus(){
   const P=PLAN();
   const tg=S.master.filter(m=>m.loc&&m.loc!==STORE);
   const scope=`프레스 ${new Set(tg.map(m=>m.loc)).size}호기 · 금형 ${tg.length}건`;
-  const key=a=>(a.cd||a.ym||'').slice(0,7);
+  const key=a=>(a.ym||a.cd||'').slice(0,7);
   const ym=`${Y}-${String(M).padStart(2,'0')}`;
   const eq=S.audit.filter(a=>a.scope==='설비').sort((x,y)=>(y.cd||y.at||'').localeCompare(x.cd||x.at||''));
   const cur=eq.find(a=>key(a)===ym);
@@ -3212,7 +3254,7 @@ function alarms(){
   const miss = S.master.filter(m=>m.ms);
   const dups = MACHINES.filter(mc=>S.master.filter(m=>m.loc===mc).length>1);
   const stale = S.master.filter(m=>m.loc && m.loc!==STORE && !m.fix && grade(m.at)>=2);
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4), AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4), AM=a=>Number((a.ym||a.cd||'').slice(5,7));
 
   if(miss.length) A.push({lv:'hi', ic:'!', t1:`위치 불일치 ${miss.length}건 미조치`,
     t2:`${miss[0].msYm||''} 실사에서 확인된 불일치가 아직 보정되지 않았습니다.`,
@@ -3224,6 +3266,12 @@ function alarms(){
       btn:['확인', "document.getElementById('mesPanel')?.scrollIntoView({behavior:'smooth'})"]}); }
   if(dups.length) A.push({lv:'hi', ic:'!', t1:`중복 장착 ${dups.length}개 호기`,
     t2:`${dups.slice(0,4).join(', ')}${dups.length>4?' 외':''} — 한 호기에 두 건 이상이 장착 상태입니다.`});
+
+  // 지난달 설비 실사 누락 → 지연 실시 안내
+  const pvMiss=prevEqMiss();
+  if(pvMiss) A.push({lv:'hi', ic:'!', t1:`${+pvMiss.slice(5,7)}월 설비 실사 누락`,
+    t2:`${pvMiss} 실사 기록이 없습니다. 지금 실시하면 실시일은 오늘로, 대상월은 ${+pvMiss.slice(5,7)}월(지연 실시)로 기록됩니다.`,
+    btn:[`${+pvMiss.slice(5,7)}월분 실사`, "startWalk('late')"]});
 
   // 월간 설비 실사
   const eqThis = S.audit.some(a=>a.scope==='설비' && AY(a)===Y && AM(a)===M);
@@ -3428,11 +3476,21 @@ function resetLists(){
 }
 
 /* ══ 현황판 실사 (프레스 라인 도보 점검) ══ */
-function startWalk(){
+function startWalk(mode){
   if(!needPin()) return;
   const chk=checkAuditor(S.me);
   if(chk===false) return;
-  S.au={on:true, ym:today().slice(0,7), cd:today(), by:S.me||'', cf:'', cfAt:'',
+  /* 지난달 실사가 누락됐으면 '지난달분 지연 실시'로 기록할 수 있다.
+     실시일(cd)은 실제 날짜 그대로, 대상월(ym)만 지난달로 남긴다 — 소급 기록 아님 */
+  const pv=prevEqMiss(); let late=false;
+  if(pv){
+    const pm=+pv.slice(5,7), cm=new Date().getMonth()+1;
+    late = mode==='late' || confirm(`${pm}월 설비 실사 기록이 없습니다.\n\n`
+      +`[확인] → ${pm}월분 지연 실시로 기록합니다.\n`
+      +`   (실시일은 오늘 ${today()} 로 남고, 실사 기록에 '${pm}월분 지연'으로 표시됩니다)\n\n`
+      +`[취소] → 이번 달(${cm}월) 실사로 진행합니다.`);
+  }
+  S.au={on:true, ym:late?pv:today().slice(0,7), cd:today(), late, by:S.me||'', cf:'', cfAt:'',
         byProxy:!!chk.proxy, cfProxy:false, res:{}};
   // 미해소 불일치는 미리 불일치로 채워둠
   S.master.filter(m=>m.ms && m.loc!==STORE).forEach(m=>{ S.au.res[key(m)]={v:'ng',loc:m.msLoc||'',rack:m.msRack||''}; });
@@ -3521,11 +3579,13 @@ async function finishWalk(){
 
   if(!S.online && !confirm('서버에 연결되어 있지 않습니다.\n\n지금 저장하면 이 화면에만 남고 새로고침하면 사라집니다.\n계속할까요?')) return;
   if(!needPin()) return;
-  const ok=res.length-ng.length, ym=cd.slice(0,7), now=new Date().toISOString();
+  const late=!!S.au.late && cd.slice(0,7)>S.au.ym;
+  const ok=res.length-ng.length, ym=late?S.au.ym:cd.slice(0,7), now=new Date().toISOString();
   const detail=res.map(x=>({pn:x.m.pn,mn:x.m.mn,loc:x.m.loc,v:x.r.v,
     real:x.r.v==='ng'?x.r.loc:x.m.loc, rack:x.r.v==='ng'?(x.r.rack||''):(x.m.rack||'')}));
   S.audit.unshift({ym,scope:'설비',at:now,cd,total:res.length,match:ok,miss:ng.length,by,cf,
-    byProxy:!!S.au.byProxy, cfProxy:!!S.au.cfProxy, cfAt:S.au.cfAt||now, detail});
+    byProxy:!!S.au.byProxy, cfProxy:!!S.au.cfProxy, cfAt:S.au.cfAt||now, detail,
+    ...(late?{late:true, note:`${+ym.slice(5,7)}월분 지연 실시 (실시일 ${cd})`}:{})});
   res.forEach(x=>{
     const m=x.m;
     if(x.r.v==='ng'){ m.ms=true; m.msLoc=x.r.loc; m.msRack=x.r.rack||''; m.msAt=now; m.msBy=by; m.msYm=ym; }
@@ -3534,7 +3594,8 @@ async function finishWalk(){
   await Promise.all([saveAuditLog(), saveMaster()]);
   S.au={on:false,ym:'',cd:'',by:'',cf:'',cfAt:'',byProxy:false,cfProxy:false,res:{}};
   renderAll(); renderAudit();
-  toast(ng.length ? `실사 완료 — 불일치 ${ng.length}건 · 결과는 실사 점검 탭에서 확인` : `실사 완료 — ${ok}건 전 건 일치 · 결과는 실사 점검 탭`);
+  if(late) toast(`${+ym.slice(5,7)}월분 지연 실사로 저장했습니다 · 이번 달 실사는 별도로 진행하세요`);
+  else toast(ng.length ? `실사 완료 — 불일치 ${ng.length}건 · 결과는 실사 점검 탭에서 확인` : `실사 완료 — ${ok}건 전 건 일치 · 결과는 실사 점검 탭`);
   if(!ng.length) goTab('audit');
   renderReg();
 }
@@ -3703,7 +3764,8 @@ function applyBoardFilter(){
     b.classList.toggle('f-hide',!ok); if(ok) nb++; });
   $$('#racks .rack').forEach(r=>{
     const ok=storeOn && (!q || r.textContent.toLowerCase().includes(q));
-    r.classList.toggle('f-hide',!ok); if(ok) nr++; });
+    r.classList.toggle('f-hide',!ok); if(ok && !r.matches('.empty')) nr++; });
+  $$('#racks .rkzone').forEach(z=>z.style.display=z.querySelector('.rack:not(.f-hide)')?'':'none');
   const sh=(id,on)=>{ const e=$(id); if(e) e.style.display=on?'':'none'; };
   sh('#pressHead',pressOn); sh('#bays',pressOn); sh('#rackHead',storeOn); sh('#racks',storeOn);
   const c=$('#bcnt'); if(c) c.textContent=(q||f!=='all')?`프레스 ${nb} · 보관 구역 ${nr}`:'';
