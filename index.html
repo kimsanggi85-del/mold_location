@@ -1177,11 +1177,22 @@ function cfCell(a, gi){
 /* 승인 대기 건수 */
 function pendCount(){ return S.audit.filter(a=>!a.cf).length; }
 
+/* 실사 기록 라벨 : 지연 실시분은 대상월을 함께 표시 (실시일은 그대로) */
+const auLbl=a=>`${a.cd||a.ym}${a.late&&a.ym?` (${+a.ym.slice(5,7)}월분 지연)`:''}`;
+const prevYm=()=>{ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; };
+/* 지난달 설비 실사 누락 여부 (운영 시작 이전 달은 제외) */
+function prevEqMiss(){
+  const pv=prevYm(), k=a=>(a.ym||a.cd||'').slice(0,7);
+  if(!S.audit.some(a=>k(a) && k(a)<pv)) return '';
+  return S.audit.some(a=>a.scope==='설비' && k(a)===pv) ? '' : pv;
+}
+
 /* ── 확인자 사후 승인 ── */
 async function approveAudit(i){
   const a=S.audit[i]; if(!a) return;
   if(a.cf) return toast('이미 확인 완료된 기록입니다');
-  if(!confirm(`${a.cd||a.ym} · ${a.scope||'전수'} 실사 결과를 승인합니다.\n\n`
+  if(!confirm(`${auLbl(a)} · ${a.scope||'전수'} 실사 결과를 승인합니다.\n\n`
     +`점검자 : ${a.by||'—'}\n대상 ${a.total}건 · 일치 ${a.match} · 불일치 ${a.miss}\n\n`
     +`내역을 확인하셨습니까?  ([상세] 버튼으로 먼저 확인할 수 있습니다)`)) return;
   const s=signConfirm(a.by);
@@ -1556,7 +1567,7 @@ function renderBoard(){
   const tg = S.master.filter(m=>m.loc && m.loc!==STORE);
   const dn = tg.filter(m=>S.au.res[key(m)]).length;
   $('#auBar').innerHTML = S.au.on ? `<div class="aubar">
-      <h3>${esc(S.au.ym)} 실사 진행 중</h3>
+      <h3>${esc(S.au.ym)} 실사 진행 중${S.au.late?' <span class="chip w" title="실시일은 오늘 날짜로 기록됩니다">지연 실시</span>':''}</h3>
       <span class="prog num">${dn} / ${tg.length}</span>
       <div class="pbar"><i style="width:${tg.length?dn/tg.length*100:0}%"></i></div>
       <input type="date" id="auCdIn" value="${esc(S.au.cd)}" title="점검일자" style="max-width:150px">
@@ -1606,7 +1617,7 @@ function renderBoard(){
        확인자가 내용을 검토하고 승인해야 심사 증빙으로 인정됩니다.
        아래를 누르면 승인 창이 열립니다 — <strong>확인자 본인 PIN</strong>이 필요합니다.</p>
     <div class="wlist">${pend.map(x=>
-      `<button onclick="approveAudit(${x.i})">${esc(x.a.cd||x.a.ym)} ${esc(x.a.scope||'전수')}<b>${esc(x.a.by||'—')}</b></button>`).join('')}</div>
+      `<button onclick="approveAudit(${x.i})">${esc(auLbl(x.a))} ${esc(x.a.scope||'전수')}<b>${esc(x.a.by||'—')}</b></button>`).join('')}</div>
   </div>` : '';
 
   const inH = (typeof mesInactiveHits==='function') ? mesInactiveHits() : [];
@@ -2113,7 +2124,7 @@ function renderAudit(){
   });
   auSum();
   $('#auLog').innerHTML = S.audit.length ? S.audit.map((a,i)=>
-    `<tr><td class="num" style="font-weight:600">${esc(a.cd||a.ym)}</td><td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td><td class="num" style="color:var(--tx3)">${fmt(a.at)}</td><td class="num">${a.total}</td>
+    `<tr><td class="num" style="font-weight:600">${esc(auLbl(a))}</td><td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td><td class="num" style="color:var(--tx3)">${fmt(a.at)}</td><td class="num">${a.total}</td>
      <td class="num">${a.match}</td><td class="num">${a.miss}</td>
      <td><span class="chip ${a.miss===0?'g':a.miss<=2?'w':'b'}">${a.total?(a.match/a.total*100).toFixed(1):'0.0'}%</span></td>
      <td>${a.by?sigTxt(a.by,a.byProxy):'—'}</td>
@@ -2275,8 +2286,8 @@ function fixedCount(a){
 }
 
 function renderReg(){
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4);
-  const AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4);
+  const AM=a=>Number((a.ym||a.cd||'').slice(5,7));
   const yrs=[...new Set(S.audit.map(AY).filter(Boolean))].sort().reverse();
   const now=String(new Date().getFullYear());
   if(!yrs.includes(now)) yrs.unshift(now);
@@ -2308,7 +2319,7 @@ function renderReg(){
     if(hit.length){
       const t=hit.reduce((s,a)=>s+a.total,0), m=hit.reduce((s,a)=>s+a.match,0);
       const r=t?m/t*100:0;
-      return `<span class="mx ${r>=98?'done':r>=90?'warn':'miss'}" title="${hit.map(x=>x.cd||x.ym).join(', ')} · 일치율 ${r.toFixed(1)}%">${Math.round(r)}</span>`;
+      return `<span class="mx ${r>=98?'done':r>=90?'warn':'miss'}"${hit.some(x=>x.late)?' style="outline:2px dashed var(--amber);outline-offset:-2px"':''} title="${hit.map(x=>auLbl(x)).join(', ')} · 일치율 ${r.toFixed(1)}%">${Math.round(r)}</span>`;
     }
     const past = Number(Y)<Number(now) || (Y===now && mo<=new Date().getMonth()+1);
     if(isPlan) return `<span class="mx ${past?'miss':'plan'}" title="${past?'미실시':'예정'}">${past?'✕':'○'}</span>`;
@@ -2333,7 +2344,7 @@ function renderReg(){
     const r=a.total?a.match/a.total*100:0;
     const gi=S.audit.indexOf(a);
     return `<tr><td class="num" style="color:var(--tx3)">${list.length-i}</td>
-      <td class="num" style="font-weight:600">${esc(a.cd||a.ym)}</td>
+      <td class="num" style="font-weight:600">${esc(auLbl(a))}</td>
       <td><span class="chip ${a.scope==='설비'?'g':'n'}">${esc(a.scope||'전수')}</span></td>
       <td class="num" style="color:var(--tx3)">${fmt(a.at)}</td>
       <td class="num">${a.total}</td><td class="num">${a.match}</td><td class="num">${a.miss}</td>
@@ -2367,7 +2378,7 @@ function showAudit(i){
   let d=[];
   try{ d = typeof a.detail==='string' ? JSON.parse(a.detail||'[]') : (a.detail||[]); }catch(e){ d=[]; }
   const ng=d.filter(x=>x.v==='ng'), ok=d.filter(x=>x.v==='ok');
-  $('#mTitle').textContent = `${a.cd||a.ym} 실사 결과 (${a.scope||'전수'})`;
+  $('#mTitle').textContent = `${auLbl(a)} 실사 결과 (${a.scope||'전수'})`;
   $('#mBody').innerHTML = `
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;
          padding:10px 12px;border-radius:9px;background:var(--bg2);border:1px solid var(--bd)">
@@ -2384,7 +2395,7 @@ function showAudit(i){
           <div class="k">${k}</div><div class="v num" style="font-size:19px">${v}</div></div>`).join('')}
     </div>
     <div style="font-size:12px;color:var(--tx2);margin-bottom:14px">
-      점검일자 <strong>${esc(a.cd||a.ym)}</strong> · 입력일시 ${fmt(a.at)} · 점검자 <strong>${esc(a.by||'—')}</strong>${a.cf?` · 확인자 <strong>${esc(a.cf)}</strong>`:''}
+      점검일자 <strong>${esc(a.cd||a.ym)}</strong>${a.late?` · 대상월 <strong>${esc(a.ym)}</strong> <span class="chip w" style="font-size:10px">지연 실시</span>`:''} · 입력일시 ${fmt(a.at)} · 점검자 <strong>${esc(a.by||'—')}</strong>${a.cf?` · 확인자 <strong>${esc(a.cf)}</strong>`:''}
     </div>
     ${!d.length ? `<div class="empty" style="padding:24px">이 기록에는 상세 내역이 저장되어 있지 않습니다.<br>
         <span style="font-size:11.5px">(상세 저장 기능 적용 이전 기록)</span></div>` : `
@@ -2839,7 +2850,7 @@ function kstNow(){
 function ntIssues(){
   const out=[], now=new Date(), M=now.getMonth()+1, D=now.getDate(), Y=String(now.getFullYear());
   const P=PLAN(), on=ntCfg().items;
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4), AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4), AM=a=>Number((a.ym||a.cd||'').slice(5,7));
   const onPress=S.master.filter(m=>m.loc && m.loc!==STORE);
   const miss=S.master.filter(m=>m.ms);
   const dups=MACHINES.filter(mc=>S.master.filter(m=>m.loc===mc).length>1);
@@ -3173,7 +3184,7 @@ function walkStatus(){
   const P=PLAN();
   const tg=S.master.filter(m=>m.loc&&m.loc!==STORE);
   const scope=`프레스 ${new Set(tg.map(m=>m.loc)).size}호기 · 금형 ${tg.length}건`;
-  const key=a=>(a.cd||a.ym||'').slice(0,7);
+  const key=a=>(a.ym||a.cd||'').slice(0,7);
   const ym=`${Y}-${String(M).padStart(2,'0')}`;
   const eq=S.audit.filter(a=>a.scope==='설비').sort((x,y)=>(y.cd||y.at||'').localeCompare(x.cd||x.at||''));
   const cur=eq.find(a=>key(a)===ym);
@@ -3212,7 +3223,7 @@ function alarms(){
   const miss = S.master.filter(m=>m.ms);
   const dups = MACHINES.filter(mc=>S.master.filter(m=>m.loc===mc).length>1);
   const stale = S.master.filter(m=>m.loc && m.loc!==STORE && !m.fix && grade(m.at)>=2);
-  const AY=a=>(a.cd||a.ym||a.at||'').slice(0,4), AM=a=>Number((a.cd||a.ym||'').slice(5,7));
+  const AY=a=>(a.ym||a.cd||a.at||'').slice(0,4), AM=a=>Number((a.ym||a.cd||'').slice(5,7));
 
   if(miss.length) A.push({lv:'hi', ic:'!', t1:`위치 불일치 ${miss.length}건 미조치`,
     t2:`${miss[0].msYm||''} 실사에서 확인된 불일치가 아직 보정되지 않았습니다.`,
@@ -3224,6 +3235,12 @@ function alarms(){
       btn:['확인', "document.getElementById('mesPanel')?.scrollIntoView({behavior:'smooth'})"]}); }
   if(dups.length) A.push({lv:'hi', ic:'!', t1:`중복 장착 ${dups.length}개 호기`,
     t2:`${dups.slice(0,4).join(', ')}${dups.length>4?' 외':''} — 한 호기에 두 건 이상이 장착 상태입니다.`});
+
+  // 지난달 설비 실사 누락 → 지연 실시 안내
+  const pvMiss=prevEqMiss();
+  if(pvMiss) A.push({lv:'hi', ic:'!', t1:`${+pvMiss.slice(5,7)}월 설비 실사 누락`,
+    t2:`${pvMiss} 실사 기록이 없습니다. 지금 실시하면 실시일은 오늘로, 대상월은 ${+pvMiss.slice(5,7)}월(지연 실시)로 기록됩니다.`,
+    btn:[`${+pvMiss.slice(5,7)}월분 실사`, "startWalk('late')"]});
 
   // 월간 설비 실사
   const eqThis = S.audit.some(a=>a.scope==='설비' && AY(a)===Y && AM(a)===M);
@@ -3428,11 +3445,21 @@ function resetLists(){
 }
 
 /* ══ 현황판 실사 (프레스 라인 도보 점검) ══ */
-function startWalk(){
+function startWalk(mode){
   if(!needPin()) return;
   const chk=checkAuditor(S.me);
   if(chk===false) return;
-  S.au={on:true, ym:today().slice(0,7), cd:today(), by:S.me||'', cf:'', cfAt:'',
+  /* 지난달 실사가 누락됐으면 '지난달분 지연 실시'로 기록할 수 있다.
+     실시일(cd)은 실제 날짜 그대로, 대상월(ym)만 지난달로 남긴다 — 소급 기록 아님 */
+  const pv=prevEqMiss(); let late=false;
+  if(pv){
+    const pm=+pv.slice(5,7), cm=new Date().getMonth()+1;
+    late = mode==='late' || confirm(`${pm}월 설비 실사 기록이 없습니다.\n\n`
+      +`[확인] → ${pm}월분 지연 실시로 기록합니다.\n`
+      +`   (실시일은 오늘 ${today()} 로 남고, 실사 기록에 '${pm}월분 지연'으로 표시됩니다)\n\n`
+      +`[취소] → 이번 달(${cm}월) 실사로 진행합니다.`);
+  }
+  S.au={on:true, ym:late?pv:today().slice(0,7), cd:today(), late, by:S.me||'', cf:'', cfAt:'',
         byProxy:!!chk.proxy, cfProxy:false, res:{}};
   // 미해소 불일치는 미리 불일치로 채워둠
   S.master.filter(m=>m.ms && m.loc!==STORE).forEach(m=>{ S.au.res[key(m)]={v:'ng',loc:m.msLoc||'',rack:m.msRack||''}; });
@@ -3521,11 +3548,13 @@ async function finishWalk(){
 
   if(!S.online && !confirm('서버에 연결되어 있지 않습니다.\n\n지금 저장하면 이 화면에만 남고 새로고침하면 사라집니다.\n계속할까요?')) return;
   if(!needPin()) return;
-  const ok=res.length-ng.length, ym=cd.slice(0,7), now=new Date().toISOString();
+  const late=!!S.au.late && cd.slice(0,7)>S.au.ym;
+  const ok=res.length-ng.length, ym=late?S.au.ym:cd.slice(0,7), now=new Date().toISOString();
   const detail=res.map(x=>({pn:x.m.pn,mn:x.m.mn,loc:x.m.loc,v:x.r.v,
     real:x.r.v==='ng'?x.r.loc:x.m.loc, rack:x.r.v==='ng'?(x.r.rack||''):(x.m.rack||'')}));
   S.audit.unshift({ym,scope:'설비',at:now,cd,total:res.length,match:ok,miss:ng.length,by,cf,
-    byProxy:!!S.au.byProxy, cfProxy:!!S.au.cfProxy, cfAt:S.au.cfAt||now, detail});
+    byProxy:!!S.au.byProxy, cfProxy:!!S.au.cfProxy, cfAt:S.au.cfAt||now, detail,
+    ...(late?{late:true, note:`${+ym.slice(5,7)}월분 지연 실시 (실시일 ${cd})`}:{})});
   res.forEach(x=>{
     const m=x.m;
     if(x.r.v==='ng'){ m.ms=true; m.msLoc=x.r.loc; m.msRack=x.r.rack||''; m.msAt=now; m.msBy=by; m.msYm=ym; }
@@ -3534,7 +3563,8 @@ async function finishWalk(){
   await Promise.all([saveAuditLog(), saveMaster()]);
   S.au={on:false,ym:'',cd:'',by:'',cf:'',cfAt:'',byProxy:false,cfProxy:false,res:{}};
   renderAll(); renderAudit();
-  toast(ng.length ? `실사 완료 — 불일치 ${ng.length}건 · 결과는 실사 점검 탭에서 확인` : `실사 완료 — ${ok}건 전 건 일치 · 결과는 실사 점검 탭`);
+  if(late) toast(`${+ym.slice(5,7)}월분 지연 실사로 저장했습니다 · 이번 달 실사는 별도로 진행하세요`);
+  else toast(ng.length ? `실사 완료 — 불일치 ${ng.length}건 · 결과는 실사 점검 탭에서 확인` : `실사 완료 — ${ok}건 전 건 일치 · 결과는 실사 점검 탭`);
   if(!ng.length) goTab('audit');
   renderReg();
 }
