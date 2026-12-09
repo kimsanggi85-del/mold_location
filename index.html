@@ -800,6 +800,8 @@ td{border-bottom:1px solid #243049}
       <input type="month" id="auYm" style="max-width:150px" title="점검월">
       <input type="date" id="auCd" style="max-width:160px" title="점검일자">
       <input type="text" id="auBy" placeholder="점검자" style="max-width:140px">
+      <select id="auScope" style="max-width:130px" title="점검 범위" onchange="if(this.value==='store') $('#auInc').checked=true; renderAudit()">
+        <option value="all">전체</option><option value="store">보관장만</option><option value="press">프레스만</option></select>
       <label class="chk" style="margin:0;padding:6px 10px" title="비가동 금형은 기본적으로 전수 점검표에서 제외됩니다"><input type="checkbox" id="auInc" onchange="renderAudit()"><span>비가동 포함</span></label>
       <button class="btn" id="faSign" onclick="faSignConfirm()"
         title="점검자와 다른 사람의 PIN으로 서명합니다">확인자 서명</button>
@@ -2121,21 +2123,38 @@ function renderAudit(){
   if(!$('#auYm').value) $('#auYm').value=today().slice(0,7);
   if(!$('#auCd').value) $('#auCd').value=today();
   const incInact=!!$('#auInc')?.checked, inactN=S.master.filter(m=>m.inactive).length;
-  const rows=S.master.filter(m=>incInact||!m.inactive).sort((a,b)=>(a.loc||'').localeCompare(b.loc||'')||a.pn.localeCompare(b.pn));
+  const scope=$('#auScope')?.value||'all';
+  /* 점검 순서 : 프레스(호기 순) → 보관장(랙 배치 순, 랙 안은 금형번호순) → 랙 미지정. 설비상태 표시 항목은 제외 */
+  const rkIdx=m=>{ const i=RACKS.indexOf(m.rack); return i<0?9999:i; };
+  const mcIdx=m=>{ const i=MACHINES.indexOf(m.loc); return i<0?9999:i; };
+  const grpOf=m=>m.loc===STORE ? (m.rack && RACKS.includes(m.rack) ? m.rack : '랙 미지정') : '프레스 라인';
+  const rows=S.master.filter(m=>(incInact||!m.inactive) && !isMarker(m)
+      && (scope==='all' || (scope==='store'?m.loc===STORE:m.loc!==STORE)))
+    .sort((a,b)=>{ const sa=a.loc===STORE?1:0, sb=b.loc===STORE?1:0; if(sa!==sb) return sa-sb;
+      if(!sa) return mcIdx(a)-mcIdx(b) || (a.loc||'').localeCompare(b.loc||'') || a.pn.localeCompare(b.pn);
+      return rkIdx(a)-rkIdx(b) || (a.mn||'~').localeCompare(b.mn||'~') || a.pn.localeCompare(b.pn); });
   const lb=$('#auInc')?.closest('label')?.querySelector('span'); if(lb) lb.textContent=`비가동 포함 (${inactN})`;
   const locOpts=`<option value="">선택</option><option value="${STORE}">${STORE}</option>`+MACHINES.map(m=>`<option value="${m}">${m}</option>`).join('');
   const rackOpts=RACKS.map(r=>`<option value="${r}">${r}</option>`).join('');
-  $('#auBody').innerHTML=rows.map((m,i)=>`
-    <tr data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}"${m.ms?' style="background:rgba(224,82,79,.06)"':''}>
+  const gN={}; rows.forEach(m=>{ const g=grpOf(m); gN[g]=(gN[g]||0)+1; });
+  let lastG='';
+  $('#auBody').innerHTML=rows.map((m,i)=>{
+    const g=grpOf(m), head = g!==lastG ? `<tr class="augrp"><td colspan="7" style="background:var(--bg2);font-weight:700;padding:7px 10px">${
+      g==='프레스 라인'?'프레스 라인':g==='랙 미지정'?'<span style="color:var(--amber)">랙 미지정</span> <span style="font-weight:400;color:var(--tx3);font-size:12px">— 실물을 찾으면 지정위치를 선택하세요 (일치 판정이어도 저장 시 지정위치로 등록)</span>':'보관장 '+esc(g)
+    } <span style="font-weight:400;color:var(--tx3)">· ${gN[g]}건</span></td></tr>` : '';
+    lastG=g;
+    const noRack = m.loc===STORE && !(m.rack && RACKS.includes(m.rack));
+    return head+`
+    <tr data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}"${noRack?' data-norack="1"':''}${m.ms?' style="background:rgba(224,82,79,.06)"':''}>
       <td class="num" style="color:var(--tx3)">${i+1}</td>
-      <td>${esc(m.pn)}</td><td class="num">${esc(m.mn||'—')}</td>
-      <td>${esc(m.loc||'—')}${m.rack?' <span style="color:var(--tx3)">'+esc(m.rack)+'</span>':''}</td>
-      <td><label style="margin-right:12px;font-size:12px"><input type="radio" name="au${i}" value="ok" onchange="auChg(this)"${m.ms?'':''}> 일치</label>
+      <td>${esc(m.pn)}${m.inactive?' <span class="chip n" style="font-size:10px">비가동</span>':''}</td><td class="num">${esc(m.mn||'—')}</td>
+      <td>${esc(m.loc||'—')}${m.rack?' <span style="color:var(--tx3)">'+esc(m.rack)+'</span>':noRack?' <span style="color:var(--amber)">랙 미지정</span>':''}</td>
+      <td><label style="margin-right:12px;font-size:12px"><input type="radio" name="au${i}" value="ok" onchange="auChg(this)"> 일치</label>
           <label style="font-size:12px"><input type="radio" name="au${i}" value="ng" onchange="auChg(this)"${m.ms?' checked':''}> 불일치</label></td>
       <td><select class="auReal" ${m.ms?'':'disabled'}>${locOpts}</select></td>
-      <td><select class="auRack" ${m.ms?'':'disabled'}><option value="">—</option>${rackOpts}</select></td>
-    </tr>`).join('');
-  $$('#auBody tr').forEach(tr=>{
+      <td><select class="auRack" ${m.ms||noRack?'':'disabled'}><option value="">—</option>${rackOpts}</select></td>
+    </tr>`; }).join('') || `<tr><td colspan="7" class="empty">대상 금형이 없습니다</td></tr>`;
+  $$('#auBody tr[data-pn]').forEach(tr=>{
     const m=S.master.find(x=>x.pn===tr.dataset.pn&&x.mn===tr.dataset.mn);
     if(m?.ms){ tr.querySelector('.auReal').value=m.msLoc||''; tr.querySelector('.auRack').value=m.msRack||''; }
   });
@@ -2152,13 +2171,14 @@ function renderAudit(){
 function auChg(el){
   const tr=el.closest('tr'), sel=tr.querySelector('.auReal'), rk=tr.querySelector('.auRack');
   const ng = el.value==='ng';
-  sel.disabled=!ng; rk.disabled=!ng;
+  const nr=tr.dataset.norack==='1';
+  sel.disabled=!ng; rk.disabled=!ng && !nr;
   tr.style.background = ng ? 'rgba(224,82,79,.06)' : '';
-  if(!ng){ sel.value=''; rk.value=''; }
+  if(!ng){ sel.value=''; if(!nr) rk.value=''; }
   auSum();
 }
 function auSum(){
-  const trs=$$('#auBody tr');
+  const trs=$$('#auBody tr[data-pn]');
   const ok=trs.filter(t=>t.querySelector('input[value=ok]')?.checked).length;
   const ng=trs.filter(t=>t.querySelector('input[value=ng]')?.checked).length;
   $('#auSum').textContent=`대상 ${trs.length}건 · 점검 ${ok+ng}건 · 일치 ${ok} · 불일치 ${ng}`;
@@ -2192,7 +2212,7 @@ async function saveAudit(){
   }
   if(cf && cf===by){ S.fa={cf:'',cfProxy:false,cfAt:''}; renderFaSign();
     return toast('점검자와 확인자는 같을 수 없습니다',true); }
-  const trs=$$('#auBody tr');
+  const trs=$$('#auBody tr[data-pn]');
   const ok=trs.filter(t=>t.querySelector('input[value=ok]')?.checked).length;
   const ngRows=trs.filter(t=>t.querySelector('input[value=ng]')?.checked);
   if(ok+ngRows.length===0) return toast('판정이 입력되지 않았습니다',true);
@@ -2204,13 +2224,19 @@ async function saveAudit(){
       const isNg=t.querySelector('input[value=ng]')?.checked;
       return {pn:t.dataset.pn,mn:t.dataset.mn,loc:m.loc||'',v:isNg?'ng':'ok',
         real:isNg?t.querySelector('.auReal').value:(m.loc||''),
-        rack:isNg?(t.querySelector('.auRack')?.value||''):(m.rack||'')}; });
+        rack:isNg?(t.querySelector('.auRack')?.value||''):(m.rack||t.querySelector('.auRack')?.value||'')}; });
   const rec={ym,scope:'전수',at:new Date().toISOString(),cd,total:ok+ngRows.length,match:ok,miss:ngRows.length,by,cf,
     byProxy, cfProxy:!!S.fa.cfProxy, cfAt:S.fa.cfAt||new Date().toISOString(), detail};
   S.audit.unshift(rec);
+  let rkSet=0; const nowA=new Date().toISOString();
   trs.filter(t=>t.querySelector('input[value=ok]')?.checked).forEach(t=>{
     const m=S.master.find(x=>x.pn===t.dataset.pn&&x.mn===t.dataset.mn);
-    if(m){ m.ms=false; m.msLoc=''; m.msRack=''; }
+    if(m){ m.ms=false; m.msLoc=''; m.msRack='';
+      // 랙 미지정 금형을 보관장에서 찾은 경우 : 지정위치 등록
+      const rk=t.dataset.norack==='1' ? (t.querySelector('.auRack')?.value||'') : '';
+      if(rk && m.loc===STORE && !m.rack){ m.rack=rk; rkSet++;
+        S.hist.push({pn:m.pn,mn:m.mn,loc:STORE,rack:rk,at:nowA,by,kind:'정보수정',m4:false,note:`${cd} 전수 실사 · 보관장 ${rk} 에서 확인 → 지정위치 등록`}); }
+    }
   });
   ngRows.forEach(t=>{
     const m=S.master.find(x=>x.pn===t.dataset.pn&&x.mn===t.dataset.mn);
@@ -2218,10 +2244,10 @@ async function saveAudit(){
       m.msRack=t.querySelector('.auRack')?.value||'';
       m.msAt=new Date().toISOString(); m.msBy=by; m.msYm=ym; }
   });
-  await Promise.all([saveAuditLog(), saveMaster()]);
-  toast(ngRows.length
+  await Promise.all([saveAuditLog(), saveMaster(), ...(rkSet?[saveHist()]:[])]);
+  toast((rkSet?`지정위치 ${rkSet}건 등록 · `:'')+(ngRows.length
     ? `${ym} 실사 저장 — 불일치 ${ngRows.length}건, 현황판에 알람이 표시됩니다`
-    : `${ym} 실사 저장 — 전 건 일치 (${ok}건)`);
+    : `${ym} 실사 저장 — 전 건 일치 (${ok}건)`));
   S.fa={cf:'',cfProxy:false,cfAt:''};
   renderAll(); renderAudit(); renderFaSign();
   if(ngRows.length) goTab('board');
