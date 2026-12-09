@@ -651,21 +651,23 @@ td{border-bottom:1px solid #243049}
   body.rkprint > *:not(#rkPrint){display:none!important}
   body.rkprint{background:#fff!important}
   body.rkprint #rkPrint{display:block!important}
-  .rkl{height:270mm;display:flex;flex-direction:column;color:#000;break-after:page;page-break-after:always;overflow:hidden}
+  /* A4 가로 : 왼쪽 랙 번호 + QR, 오른쪽 보관 금형 목록 */
+  .rkl{height:188mm;display:grid;grid-template-columns:112mm 1fr;grid-template-rows:auto 1fr auto;column-gap:8mm;color:#000;break-after:page;page-break-after:always;overflow:hidden}
   .rkl:last-child{break-after:auto;page-break-after:auto}
-  .rkl-top{display:flex;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:3mm;font-size:13pt;font-weight:700}
-  .rkl-main{display:flex;align-items:center;gap:6mm;margin:6mm 0 5mm}
-  .rkl-code{flex:1;min-width:0;font-size:110pt;font-weight:900;line-height:1;letter-spacing:-2pt;white-space:nowrap}
-  .rkl-desc{font-size:15pt;font-weight:600;letter-spacing:0;margin-top:4mm;color:#333}
-  .rkl-qr{flex:0 0 60mm;text-align:center;font-size:9.5pt;line-height:1.4}
-  .rkl-qr svg{width:56mm;height:56mm;display:block;margin:0 auto 2mm}
-  .rkl-t{width:100%;border-collapse:collapse;font-size:12pt}
-  .rkl-t th,.rkl-t td{border:1px solid #000;padding:2mm 3mm;text-align:left;height:7mm}
+  .rkl-top{grid-column:1/-1;display:flex;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:2.5mm;font-size:13pt;font-weight:700}
+  .rkl-main{grid-column:1;grid-row:2;display:flex;flex-direction:column;justify-content:space-between;padding:5mm 0 4mm;min-width:0}
+  .rkl-code{font-size:132pt;font-weight:900;line-height:.95;letter-spacing:-2pt;white-space:nowrap}
+  .rkl-code.long{font-size:100pt}
+  .rkl-desc{font-size:16pt;font-weight:600;letter-spacing:0;margin-top:4mm;color:#333}
+  .rkl-qr{display:flex;align-items:flex-end;gap:5mm;font-size:10pt;line-height:1.45}
+  .rkl-qr svg{flex:0 0 58mm;width:58mm;height:58mm;display:block}
+  .rkl-t{grid-column:2;grid-row:2;align-self:start;margin-top:5mm;width:100%;border-collapse:collapse;font-size:12pt}
+  .rkl-t th,.rkl-t td{border:1px solid #000;padding:1.8mm 3mm;text-align:left;height:7mm}
   .rkl-t th{background:#eee!important}
-  .rkl-t .n{width:12mm;text-align:center}
-  .rkl.dense .rkl-t{font-size:10.5pt}.rkl.dense .rkl-t th,.rkl.dense .rkl-t td{padding:1.3mm 2mm;height:auto}
-  .rkl.xdense .rkl-t{font-size:8.5pt}.rkl.xdense .rkl-t th,.rkl.xdense .rkl-t td{padding:.4mm 1.5mm}
-  .rkl-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:9.5pt;border-top:1px solid #000;padding-top:2mm}
+  .rkl-t .n{width:11mm;text-align:center}
+  .rkl.dense .rkl-t{font-size:10.5pt}.rkl.dense .rkl-t th,.rkl.dense .rkl-t td{padding:1.1mm 2mm;height:auto}
+  .rkl.xdense .rkl-t{font-size:8.5pt}.rkl.xdense .rkl-t th,.rkl.xdense .rkl-t td{padding:.3mm 1.5mm}
+  .rkl-foot{grid-column:1/-1;display:flex;justify-content:space-between;font-size:9.5pt;border-top:1px solid #000;padding-top:2mm}
 }
 </style>
 </head>
@@ -2097,27 +2099,30 @@ async function printRackLabels(codes){
   const stored=S.master.filter(m=>m.loc===STORE && !isMarker(m));
   $('#rkPrint').innerHTML=codes.map(code=>{
     const l=stored.filter(m=>m.rack===code).sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')||a.pn.localeCompare(b.pn));
-    const ri=rackInfo(code), rows=Math.max(l.length+3, 12), dense=rows>17?(rows>25?' dense xdense':' dense'):'';
+    const ri=rackInfo(code), rows=Math.max(l.length+3, 12), dense=rows>16?(rows>23?' dense xdense':' dense'):'';
     const tr=Array.from({length:rows},(_,i)=>{ const m=l[i];
       return `<tr><td class="n">${i+1}</td><td>${m?esc(m.mn||'—'):''}</td><td>${m?esc(m.pn):''}</td><td>${m&&m.inactive?'비가동':''}</td></tr>`; }).join('');
     return `<section class="rkl${dense}">
       <div class="rkl-top"><span>금형 보관장 식별표</span><span>${esc(org)}</span></div>
       <div class="rkl-main">
-        <div class="rkl-code">${esc(code)}<div class="rkl-desc">${esc(ri.desc||('보관장 '+(ri.zone||rkZone(code))+'열'))}${ri.cap>0?` · 수용 ${ri.cap}건`:''}</div></div>
-        <div class="rkl-qr">${qrSvg(rackLink(code))}<div><b>QR 스캔 → 금형 위치 현황판</b><br>이 랙 금형 확인 · 지정위치 수정</div></div>
+        <div class="rkl-code${[...code].length>3?' long':''}">${esc(code)}<div class="rkl-desc">${esc(ri.desc||('보관장 '+(ri.zone||rkZone(code))+'열'))}${ri.cap>0?` · 수용 ${ri.cap}건`:''}</div></div>
+        <div class="rkl-qr">${qrSvg(rackLink(code))}<div><b>QR 스캔</b><br>→ 금형 위치 현황판<br>이 랙 금형 확인·수정</div></div>
       </div>
       <table class="rkl-t"><thead><tr><th class="n">No</th><th style="width:30%">금형번호</th><th>품번</th><th style="width:14%">비고</th></tr></thead><tbody>${tr}</tbody></table>
       <div class="rkl-foot"><span>보관 ${l.length}건</span><span>${esc(stamp)}</span><span>금형 입출고·이동 시 QR 로 수정 후 재출력</span></div>
     </section>`;
   }).join('');
+  // 식별표만 A4 가로로 인쇄 (다른 인쇄는 세로 유지)
+  let pg=document.getElementById('rkPage'); if(!pg){ pg=document.createElement('style'); pg.id='rkPage'; document.head.appendChild(pg); }
+  pg.textContent='@media print{@page{size:A4 landscape;margin:10mm}}';
   document.body.classList.add('rkprint');
-  const done=()=>{ document.body.classList.remove('rkprint'); $('#rkPrint').innerHTML=''; window.removeEventListener('afterprint',done); };
+  const done=()=>{ document.body.classList.remove('rkprint'); $('#rkPrint').innerHTML=''; pg.textContent=''; window.removeEventListener('afterprint',done); };
   window.addEventListener('afterprint',done);
   setTimeout(()=>window.print(),150);
 }
 function openRackLabelPick(){
   const used=new Set(S.master.filter(m=>m.loc===STORE && !isMarker(m) && m.rack).map(m=>m.rack));
-  $('#mTitle').textContent='랙 식별표 인쇄 (A4 · 랙당 1장)';
+  $('#mTitle').textContent='랙 식별표 인쇄 (A4 가로 · 랙당 1장)';
   $('#mBody').innerHTML=`
     <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
       <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=true)">전체</button>
@@ -3933,6 +3938,8 @@ function tick(){
   $$('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
   $('#swMc').onchange=showMounted;
   window.addEventListener('beforeprint',()=>{ const e=$('#phStamp'); if(e) e.textContent=stampText(); });
+  // 식별표 인쇄가 끝났는데 afterprint 가 안 온 경우 대비 : 일반 인쇄는 항상 세로·식별표 숨김
+  window.addEventListener('beforeprint',()=>{ if(document.body.classList.contains('rkprint')) return; const g=document.getElementById('rkPage'); if(g) g.textContent=''; const r=$('#rkPrint'); if(r) r.innerHTML=''; });
   tick(); setInterval(tick,1000);
 })();
 
