@@ -520,6 +520,7 @@ main{max-width:1680px;padding:18px 24px}
 .rkzone .zl{flex:0 0 40px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--tileB);color:#fff;font-size:20px;font-weight:800;text-align:center;line-height:1.1}
 .rkzone .zr{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .rack.empty{opacity:.45;border-style:dashed}
+.rack li.more{display:none}
 .rack.empty .rc{font-size:15px}
 @media(max-width:700px){ .rkzone .zr{grid-template-columns:1fr 1fr} .rkzone .zl{flex-basis:30px;font-size:16px} }
 @media print{ .rkzone .zr{grid-template-columns:repeat(6,1fr)!important;gap:5px} .rkzone .zl{background:#eee!important;color:#000!important} .rack.empty{display:none} }
@@ -622,6 +623,52 @@ td{border-bottom:1px solid #243049}
   #dpanel .drow{font-size:15px}#dpanel .dmold b{font-size:17px}#dpanel .dh2{font-size:14px}
 }
 }
+/* ══ 인쇄 잘림 보정 (A4 세로) ══ */
+@media print{
+  #dpanel,#dmask,#mask,.toast{display:none!important}
+  .tw{overflow:visible!important;max-height:none!important}
+  .tw table{width:100%!important;min-width:0!important;table-layout:auto;font-size:9.5px}
+  .tw th,.tw td{padding:4px 5px!important;white-space:normal!important;word-break:keep-all;overflow-wrap:break-word}
+  /* 보관장 : 구역별 한 줄 */
+  .racks.zoned{display:flex!important;flex-direction:column;gap:5px;padding:0!important;border:none!important;background:none!important}
+  .rkzone{display:flex;gap:5px;break-inside:avoid}
+  .rkzone.allempty{display:none}
+  .rkzone .zl{flex:0 0 24px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:1px solid #999;border-radius:4px;background:#eee!important;color:#000!important}
+  .rkzone .zr{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px}
+  .rack li.more{display:block!important}.rack li.morecnt{display:none!important}
+  .rack li{font-size:8.5px!important;line-height:1.35}
+  .rack{min-width:0;padding:5px 6px!important}
+  .rack li{white-space:normal!important}
+  .rack[style*="grid-column"] ul{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  /* 점검표 : 선택칸을 흰 바탕 칸으로, 판정 글자 잘림 방지 */
+  .tw select{background:#fff!important;color:#000!important;border:1px solid #999!important;-webkit-appearance:none;appearance:none;padding:1px 3px!important;font-size:9px!important;height:auto!important;min-width:0!important;width:100%!important;box-shadow:none!important}
+  #auBody label{white-space:nowrap;margin-right:4px!important;font-size:9.5px!important}
+  .card h3,.card p{color:#222!important}
+}
+/* ══ 랙 식별표 (A4) ══ */
+#rkPrint{display:none}
+@media print{
+  body.rkprint > *:not(#rkPrint){display:none!important}
+  body.rkprint{background:#fff!important}
+  body.rkprint #rkPrint{display:block!important}
+  /* A4 가로 : 왼쪽 랙 번호 + QR, 오른쪽 보관 금형 목록 */
+  .rkl{height:188mm;display:grid;grid-template-columns:112mm 1fr;grid-template-rows:auto 1fr auto;column-gap:8mm;color:#000;break-after:page;page-break-after:always;overflow:hidden}
+  .rkl:last-child{break-after:auto;page-break-after:auto}
+  .rkl-top{grid-column:1/-1;display:flex;justify-content:space-between;border-bottom:3px solid #000;padding-bottom:2.5mm;font-size:13pt;font-weight:700}
+  .rkl-main{grid-column:1;grid-row:2;display:flex;flex-direction:column;justify-content:space-between;padding:5mm 0 4mm;min-width:0}
+  .rkl-code{font-size:132pt;font-weight:900;line-height:.95;letter-spacing:-2pt;white-space:nowrap}
+  .rkl-code.long{font-size:100pt}
+  .rkl-desc{font-size:16pt;font-weight:600;letter-spacing:0;margin-top:4mm;color:#333}
+  .rkl-qr{display:flex;align-items:flex-end;gap:5mm;font-size:10pt;line-height:1.45}
+  .rkl-qr svg{flex:0 0 58mm;width:58mm;height:58mm;display:block}
+  .rkl-t{grid-column:2;grid-row:2;align-self:start;margin-top:5mm;width:100%;border-collapse:collapse;font-size:12pt}
+  .rkl-t th,.rkl-t td{border:1px solid #000;padding:1.8mm 3mm;text-align:left;height:7mm}
+  .rkl-t th{background:#eee!important}
+  .rkl-t .n{width:11mm;text-align:center}
+  .rkl.dense .rkl-t{font-size:10.5pt}.rkl.dense .rkl-t th,.rkl.dense .rkl-t td{padding:1.1mm 2mm;height:auto}
+  .rkl.xdense .rkl-t{font-size:8.5pt}.rkl.xdense .rkl-t th,.rkl.xdense .rkl-t td{padding:.3mm 1.5mm}
+  .rkl-foot{grid-column:1/-1;display:flex;justify-content:space-between;font-size:9.5pt;border-top:1px solid #000;padding-top:2mm}
+}
 </style>
 </head>
 <body>
@@ -669,7 +716,7 @@ td{border-bottom:1px solid #243049}
     <div class="secthead" id="pressHead"><h2>프레스 라인</h2><div class="rule"></div><span class="note">타일을 누르면 상세 정보가 열립니다</span></div>
     <div class="bays" id="bays"></div>
     <div id="warnBox"></div>
-    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><div class="rule"></div><span class="note" id="rackNote"></span></div>
+    <div class="secthead" id="rackHead"><h2>금형 보관장</h2><span class="note" style="margin-left:8px">랙을 누르면 수정할 수 있습니다</span><div class="rule"></div><span class="note" id="rackNote"></span><button class="btn sm noprint" style="margin-left:10px" onclick="openRackLabelPick()">랙 식별표 인쇄</button></div>
     <div class="racks zoned" id="racks"></div>
   </section>
 
@@ -800,6 +847,8 @@ td{border-bottom:1px solid #243049}
       <input type="month" id="auYm" style="max-width:150px" title="점검월">
       <input type="date" id="auCd" style="max-width:160px" title="점검일자">
       <input type="text" id="auBy" placeholder="점검자" style="max-width:140px">
+      <select id="auScope" style="max-width:130px" title="점검 범위" onchange="if(this.value==='store') $('#auInc').checked=true; renderAudit()">
+        <option value="all">전체</option><option value="store">보관장만</option><option value="press">프레스만</option></select>
       <label class="chk" style="margin:0;padding:6px 10px" title="비가동 금형은 기본적으로 전수 점검표에서 제외됩니다"><input type="checkbox" id="auInc" onchange="renderAudit()"><span>비가동 포함</span></label>
       <button class="btn" id="faSign" onclick="faSignConfirm()"
         title="점검자와 다른 사람의 PIN으로 서명합니다">확인자 서명</button>
@@ -1061,6 +1110,7 @@ td{border-bottom:1px solid #243049}
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="rkPrint"></div>
 
 <script>
 /* ═══ 내장 시드 데이터 ═══ */
@@ -1239,6 +1289,14 @@ function openTab(k){
 /* 알림 클릭 링크(#t=탭) → 해당 탭으로 이동 후 주소창 정리 */
 function applyTabHash(){
   const h=location.hash;
+  if(h.startsWith('#rk=')){
+    const code=decodeURIComponent(h.slice(4));
+    history.replaceState(null,'',location.pathname+location.search);
+    openTab('board');
+    if(!RACKS.includes(code)) return toast(`등록되지 않은 랙입니다 : ${code}`,true);
+    setTimeout(()=>{ openRack(code); toast(`보관장 ${code} — 지정위치를 바꾸고 저장하세요 (PIN 확인)`); },200);
+    return;
+  }
   if(!h.startsWith('#t=')) return;
   openTab(decodeURIComponent(h.slice(3)));
   history.replaceState(null,'',location.pathname+location.search);
@@ -1702,17 +1760,18 @@ function renderBoard(){
     const l=byRack[k]||[], un=k==='미지정';
     const nm=l.filter(x=>x.ms).length;
     const ri=rackInfo(k), ov=ri.cap>0 && l.length>ri.cap, fl=ri.cap>0 && l.length===ri.cap;
-    if(!l.length) return `<div class="rack empty"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
-    return `<div class="rack${nm||ov||un?' ms':''}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
+    if(!l.length) return `<div class="rack empty" data-rk="${esc(k)}"><div class="rc num">${esc(k)}</div><div class="rn">비어 있음</div></div>`;
+    return `<div class="rack${nm||ov||un?' ms':''}" data-rk="${esc(k)}"${un?' style="grid-column:1/-1"':''}><div class="rc num">${un?'랙 미지정 <span style="font-size:11px;font-weight:500;color:var(--tx3)">— 실물 확인 후 [이동]에서 지정위치를 넣어 주세요</span>':esc(k)}</div>
       <div class="rn">${l.length}건${ri.cap>0?` <span style="color:${ov?'#ff9b98':fl?'#f0c065':'var(--tx3)'}">/ ${ri.cap}</span>`:''}${nm?` · <span style="color:#ff9b98;font-weight:700">불일치 ${nm}</span>`:''}${ov?` · <span style="color:#ff9b98;font-weight:700">초과</span>`:''}</div>
       ${ri.desc?`<div style="font-size:10px;color:var(--tx3);margin:-3px 0 5px">${esc(ri.desc)}</div>`:''}
-      <ul${un?' style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:3px 14px"':''}>${(un?l:l.slice(0,7)).map(m=>`<li title="${esc(m.pn)}${m.mn?' · '+esc(m.mn):''}" style="${m.ms?'color:#ff9b98;':''}${m.inactive?'opacity:.55':''}"><span class="num" style="color:var(--tx3)">${esc(m.mn||'—')}</span> ${esc(m.pn)}</li>`).join('')}
-      ${!un&&l.length>7?`<li style="color:var(--tx3)">외 ${l.length-7}건</li>`:''}</ul></div>`;
+      <ul${un?' style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:3px 14px"':''}>${l.map((m,ix)=>`<li${!un&&ix>=7?' class="more"':''} title="${esc(m.pn)}${m.mn?' · '+esc(m.mn):''}" style="${m.ms?'color:#ff9b98;':''}${m.inactive?'opacity:.55':''}"><span class="num" style="color:var(--tx3)">${esc(m.mn||'—')}</span> ${esc(m.pn)}</li>`).join('')}
+      ${!un&&l.length>7?`<li class="morecnt" style="color:var(--tx3)">외 ${l.length-7}건</li>`:''}</ul></div>`;
   };
   /* 실제 보관장 배치대로 : 구역(A·B·C·D…)별 한 줄, 빈 랙도 표시 */
   const zones=[]; RACKS.forEach(k=>{ const z=rackInfo(k).zone||rkZone(k); let g=zones.find(x=>x.z===z); if(!g) zones.push(g={z,ks:[]}); g.ks.push(k); });
-  $('#racks').innerHTML = zones.map(g=>`<div class="rkzone"><div class="zl">${esc(g.z)}</div><div class="zr">${g.ks.map(tile).join('')}</div></div>`).join('')
+  $('#racks').innerHTML = zones.map(g=>`<div class="rkzone${g.ks.every(k=>!byRack[k])?' allempty':''}"><div class="zl">${esc(g.z)}</div><div class="zr">${g.ks.map(tile).join('')}</div></div>`).join('')
     + (unN?`<div class="rkzone"><div class="zl" style="font-size:12px">미지정</div><div class="zr">${tile('미지정')}</div></div>`:'');
+  if(!S.au.on) $$('#racks .rack[data-rk]').forEach(r=>{ r.style.cursor='pointer'; r.title='눌러서 이 랙의 금형 지정위치 수정'; r.onclick=()=>openRack(r.dataset.rk); });
 
   TABS.forEach(([k])=>{ if(k==='board') return;
     const e=$('#tc-'+k); if(!e) return;
@@ -1968,6 +2027,129 @@ function openMove(key,loc){
 }
 function closeM(){ $('#mask').classList.remove('on'); }
 
+/* ═══ 보관장 수정 : 랙을 눌러 그 랙의 금형 지정위치를 바꾸거나, 다른 금형을 이 랙으로 옮긴다 ═══
+   · 보관함 금형의 지정위치(rack)만 바꾼다 — 설비 장착/반납은 교체 화면에서
+   · 변경마다 이동 이력('이동', 보관장 A → B · 사유)을 남긴다 */
+let RE={code:'', rows:[]};
+const reKey=m=>m.pn+'|'+(m.mn||'');
+function reStored(){ return S.master.filter(m=>m.loc===STORE && !isMarker(m)); }
+function openRack(code){
+  if(S.au?.on) return;
+  const inR=m=>code==='미지정' ? !(m.rack && RACKS.includes(m.rack)) : m.rack===code;
+  RE={code, rows:reStored().filter(inR).sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')).map(m=>({k:reKey(m), to:code==='미지정'?'':code}))};
+  $('#mTitle').textContent = code==='미지정' ? '랙 미지정 금형 — 지정위치 등록' : `보관장 ${code} 수정`;
+  reRender();
+  $('#mask').classList.add('on');
+}
+function reRender(){
+  const code=RE.code, ri=code==='미지정'?null:rackInfo(code);
+  const rkSel=(v)=>`<option value="">${code==='미지정'?'지정위치 선택':'랙 미지정으로'}</option>`+RACKS.map(r=>`<option value="${r}"${r===v?' selected':''}>${r}</option>`).join('');
+  const inList=new Set(RE.rows.map(r=>r.k));
+  const cand=reStored().filter(m=>!inList.has(reKey(m)))
+    .sort((a,b)=>(a.rack?1:0)-(b.rack?1:0) || (a.mn||'~').localeCompare(b.mn||'~'));
+  const rows=RE.rows.map((r,i)=>{ const m=S.master.find(x=>reKey(x)===r.k); if(!m) return '';
+    const from=m.rack&&RACKS.includes(m.rack)?m.rack:'미지정', chg=(r.to||'미지정')!==from;
+    return `<tr${chg?' style="background:rgba(240,192,101,.08)"':''}>
+      <td class="num">${esc(m.mn||'—')}</td><td>${esc(m.pn)}${m.inactive?' <span class="chip n" style="font-size:10px">비가동</span>':''}</td>
+      <td class="num" style="color:var(--tx3)">${esc(from)}</td>
+      <td><select onchange="RE.rows[${i}].to=this.value;reRender()" style="min-width:120px">${rkSel(r.to)}</select></td></tr>`; }).join('');
+  const nChg=reChanges().length;
+  $('#mBody').innerHTML=`
+    ${ri?`<div style="font-size:12.5px;color:var(--tx2);margin-bottom:10px">${[ri.desc?esc(ri.desc):'', ri.cap>0?`수용 ${ri.cap}건`:'', `현재 ${reStored().filter(m=>m.rack===code).length}건`].filter(Boolean).join(' · ')}</div>`:''}
+    <div class="tw" style="max-height:46vh;overflow:auto"><table>
+      <thead><tr><th>금형번호</th><th>품번</th><th>현재 랙</th><th>지정위치</th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="4" class="empty">${code==='미지정'?'랙 미지정 금형이 없습니다':'이 랙에 등록된 금형이 없습니다'}</td></tr>`}</tbody></table></div>
+    ${code==='미지정'?'':`<div style="display:flex;gap:8px;margin:12px 0;align-items:center;flex-wrap:wrap">
+      <select id="reAdd" style="flex:1;min-width:220px"><option value="">이 랙으로 옮길 금형 선택 (보관함 금형)</option>${
+        cand.map(m=>`<option value="${esc(reKey(m))}">${esc(m.mn||'—')} · ${esc(m.pn)}  [${esc(m.rack&&RACKS.includes(m.rack)?m.rack:'랙 미지정')}]</option>`).join('')}</select>
+      <button class="btn sm" onclick="reAddRow()">추가</button></div>`}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+      <select id="reWhy" style="max-width:180px"><option>실물 확인</option><option>보관장 재배치</option><option>입력 오류 정정</option></select>
+      <span style="font-size:12px;color:var(--tx3)">설비 장착·반납은 [금형 교체]에서 등록합니다</span>
+      ${code==='미지정'?'':`<button class="btn" style="margin-left:auto" onclick="printRackLabels(['${esc(code)}'])" title="이 랙의 A4 식별표(QR 포함)를 인쇄합니다">식별표 인쇄</button>`}
+      <button class="btn pri" style="${code==='미지정'?'margin-left:auto':''}" onclick="reSave()" ${nChg?'':'disabled'}>저장${nChg?` (${nChg}건)`:''}</button>
+    </div>`;
+}
+function reAddRow(){
+  const k=$('#reAdd')?.value; if(!k) return toast('옮길 금형을 선택하세요',true);
+  RE.rows.push({k, to:RE.code}); reRender();
+}
+function reChanges(){
+  return RE.rows.map(r=>({r, m:S.master.find(x=>reKey(x)===r.k)}))
+    .filter(({r,m})=>m && m.loc===STORE && (r.to||'')!==(m.rack&&RACKS.includes(m.rack)?m.rack:''));
+}
+
+/* ═══ 랙 식별표 (A4 1장/랙) : 랙 번호 + 보관 금형 목록 + QR(스캔 → 앱에서 그 랙 수정 창) ═══
+   · QR 은 이 기기에서 직접 만든다 (lib/qrcode-generator, 외부 서비스로 주소를 보내지 않음)
+   · QR 주소 : 현황판 주소#rk=랙코드 → 접속하면 그 랙의 [보관장 수정] 창이 열린다 */
+function loadQrLib(){
+  if(window.qrcode) return Promise.resolve(true);
+  return new Promise(res=>{ const s=document.createElement('script'); s.src='lib/qrcode-generator-1.4.4.js';
+    s.onload=()=>res(!!window.qrcode); s.onerror=()=>res(false); document.head.appendChild(s); });
+}
+const rackLink = code => location.origin+location.pathname+'#rk='+encodeURIComponent(code);
+function qrSvg(text){ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
+async function printRackLabels(codes){
+  codes=(codes||[]).filter(c=>RACKS.includes(c));
+  if(!codes.length) return toast('인쇄할 랙을 선택하세요',true);
+  if(S.au?.on) return toast('실사를 마치거나 취소한 뒤 인쇄하세요',true);
+  if(!/^https?:$/.test(location.protocol) && !confirm('지금 화면이 파일로 열려 있어 QR 로 접속할 수 없습니다.\n현황판 웹 주소로 접속한 뒤 인쇄하세요.\n\n그래도 인쇄할까요?')) return;
+  if(!await loadQrLib()) return toast('QR 생성 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요',true);
+  const org=$('#printHead .ph2 span')?.textContent||'', stamp=stampText().split('　·　')[0];
+  const stored=S.master.filter(m=>m.loc===STORE && !isMarker(m));
+  $('#rkPrint').innerHTML=codes.map(code=>{
+    const l=stored.filter(m=>m.rack===code).sort((a,b)=>(a.mn||'~').localeCompare(b.mn||'~')||a.pn.localeCompare(b.pn));
+    const ri=rackInfo(code), rows=Math.max(l.length+3, 12), dense=rows>16?(rows>23?' dense xdense':' dense'):'';
+    const tr=Array.from({length:rows},(_,i)=>{ const m=l[i];
+      return `<tr><td class="n">${i+1}</td><td>${m?esc(m.mn||'—'):''}</td><td>${m?esc(m.pn):''}</td><td>${m&&m.inactive?'비가동':''}</td></tr>`; }).join('');
+    return `<section class="rkl${dense}">
+      <div class="rkl-top"><span>금형 보관장 식별표</span><span>${esc(org)}</span></div>
+      <div class="rkl-main">
+        <div class="rkl-code${[...code].length>3?' long':''}">${esc(code)}<div class="rkl-desc">${esc(ri.desc||('보관장 '+(ri.zone||rkZone(code))+'열'))}${ri.cap>0?` · 수용 ${ri.cap}건`:''}</div></div>
+        <div class="rkl-qr">${qrSvg(rackLink(code))}<div><b>QR 스캔</b><br>→ 금형 위치 현황판<br>이 랙 금형 확인·수정</div></div>
+      </div>
+      <table class="rkl-t"><thead><tr><th class="n">No</th><th style="width:30%">금형번호</th><th>품번</th><th style="width:14%">비고</th></tr></thead><tbody>${tr}</tbody></table>
+      <div class="rkl-foot"><span>보관 ${l.length}건</span><span>${esc(stamp)}</span><span>금형 입출고·이동 시 QR 로 수정 후 재출력</span></div>
+    </section>`;
+  }).join('');
+  // 식별표만 A4 가로로 인쇄 (다른 인쇄는 세로 유지)
+  let pg=document.getElementById('rkPage'); if(!pg){ pg=document.createElement('style'); pg.id='rkPage'; document.head.appendChild(pg); }
+  pg.textContent='@media print{@page{size:A4 landscape;margin:10mm}}';
+  document.body.classList.add('rkprint');
+  const done=()=>{ document.body.classList.remove('rkprint'); $('#rkPrint').innerHTML=''; pg.textContent=''; window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done);
+  setTimeout(()=>window.print(),150);
+}
+function openRackLabelPick(){
+  const used=new Set(S.master.filter(m=>m.loc===STORE && !isMarker(m) && m.rack).map(m=>m.rack));
+  $('#mTitle').textContent='랙 식별표 인쇄 (A4 가로 · 랙당 1장)';
+  $('#mBody').innerHTML=`
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=true)">전체</button>
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=x.dataset.used==='1')">보관 중인 랙만</button>
+      <button class="btn sm" onclick="$$('#rkPick input').forEach(x=>x.checked=false)">해제</button></div>
+    <div id="rkPick" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px">${
+      RACKS.map(r=>`<label class="chk" style="margin:0;padding:6px 8px"><input type="checkbox" value="${esc(r)}" data-used="${used.has(r)?1:0}" ${used.has(r)?'checked':''}><span>${esc(r)} <small style="color:var(--tx3)">${S.master.filter(m=>m.loc===STORE&&m.rack===r&&!isMarker(m)).length}건</small></span></label>`).join('')}</div>
+    <p class="hint" style="margin:12px 0 0">각 장에 랙 번호, 보관 금형 목록, QR 이 찍힙니다. QR 을 휴대폰으로 찍으면 현황판이 열리고 그 랙의 수정 창이 바로 뜹니다 (저장은 PIN 확인).</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn pri" onclick="printRackLabels($$('#rkPick input:checked').map(x=>x.value)); closeM();">인쇄</button></div>`;
+  $('#mask').classList.add('on');
+}
+async function reSave(){
+  const ch=reChanges(); if(!ch.length) return toast('바뀐 내용이 없습니다',true);
+  if(ch.some(({r})=>!r.to) && !confirm(`${ch.filter(({r})=>!r.to).length}건을 '랙 미지정'으로 바꿉니다. 계속할까요?`)) return;
+  if(!needPin()) return;
+  const why=$('#reWhy')?.value||'', by=S.me||'', now=new Date().toISOString();
+  ch.forEach(({r,m})=>{
+    const from=m.rack&&RACKS.includes(m.rack)?m.rack:'미지정';
+    m.rack=r.to; m.at=now;
+    S.hist.push({pn:m.pn,mn:m.mn,loc:STORE,rack:r.to,at:now,by,kind:'이동',m4:false,
+      note:`보관장 ${from} → ${r.to||'미지정'}${why?' · '+why:''}`});
+  });
+  await Promise.all([saveMaster(), saveHist()]);
+  toast(`보관장 지정위치 ${ch.length}건 변경`);
+  closeM(); renderAll();
+}
+
 async function saveMove(){
   const [pn,mn]=($('#mvMold').value||'|').split('|');
   const loc=$('#mvLoc').value, rack=$('#mvRack').value, by=$('#mvBy').value.trim();
@@ -2121,21 +2303,38 @@ function renderAudit(){
   if(!$('#auYm').value) $('#auYm').value=today().slice(0,7);
   if(!$('#auCd').value) $('#auCd').value=today();
   const incInact=!!$('#auInc')?.checked, inactN=S.master.filter(m=>m.inactive).length;
-  const rows=S.master.filter(m=>incInact||!m.inactive).sort((a,b)=>(a.loc||'').localeCompare(b.loc||'')||a.pn.localeCompare(b.pn));
+  const scope=$('#auScope')?.value||'all';
+  /* 점검 순서 : 프레스(호기 순) → 보관장(랙 배치 순, 랙 안은 금형번호순) → 랙 미지정. 설비상태 표시 항목은 제외 */
+  const rkIdx=m=>{ const i=RACKS.indexOf(m.rack); return i<0?9999:i; };
+  const mcIdx=m=>{ const i=MACHINES.indexOf(m.loc); return i<0?9999:i; };
+  const grpOf=m=>m.loc===STORE ? (m.rack && RACKS.includes(m.rack) ? m.rack : '랙 미지정') : '프레스 라인';
+  const rows=S.master.filter(m=>(incInact||!m.inactive) && !isMarker(m)
+      && (scope==='all' || (scope==='store'?m.loc===STORE:m.loc!==STORE)))
+    .sort((a,b)=>{ const sa=a.loc===STORE?1:0, sb=b.loc===STORE?1:0; if(sa!==sb) return sa-sb;
+      if(!sa) return mcIdx(a)-mcIdx(b) || (a.loc||'').localeCompare(b.loc||'') || a.pn.localeCompare(b.pn);
+      return rkIdx(a)-rkIdx(b) || (a.mn||'~').localeCompare(b.mn||'~') || a.pn.localeCompare(b.pn); });
   const lb=$('#auInc')?.closest('label')?.querySelector('span'); if(lb) lb.textContent=`비가동 포함 (${inactN})`;
   const locOpts=`<option value="">선택</option><option value="${STORE}">${STORE}</option>`+MACHINES.map(m=>`<option value="${m}">${m}</option>`).join('');
   const rackOpts=RACKS.map(r=>`<option value="${r}">${r}</option>`).join('');
-  $('#auBody').innerHTML=rows.map((m,i)=>`
-    <tr data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}"${m.ms?' style="background:rgba(224,82,79,.06)"':''}>
+  const gN={}; rows.forEach(m=>{ const g=grpOf(m); gN[g]=(gN[g]||0)+1; });
+  let lastG='';
+  $('#auBody').innerHTML=rows.map((m,i)=>{
+    const g=grpOf(m), head = g!==lastG ? `<tr class="augrp"><td colspan="7" style="background:var(--bg2);font-weight:700;padding:7px 10px">${
+      g==='프레스 라인'?'프레스 라인':g==='랙 미지정'?'<span style="color:var(--amber)">랙 미지정</span> <span style="font-weight:400;color:var(--tx3);font-size:12px">— 실물을 찾으면 지정위치를 선택하세요 (일치 판정이어도 저장 시 지정위치로 등록)</span>':'보관장 '+esc(g)
+    } <span style="font-weight:400;color:var(--tx3)">· ${gN[g]}건</span></td></tr>` : '';
+    lastG=g;
+    const noRack = m.loc===STORE && !(m.rack && RACKS.includes(m.rack));
+    return head+`
+    <tr data-pn="${esc(m.pn)}" data-mn="${esc(m.mn)}"${noRack?' data-norack="1"':''}${m.ms?' style="background:rgba(224,82,79,.06)"':''}>
       <td class="num" style="color:var(--tx3)">${i+1}</td>
-      <td>${esc(m.pn)}</td><td class="num">${esc(m.mn||'—')}</td>
-      <td>${esc(m.loc||'—')}${m.rack?' <span style="color:var(--tx3)">'+esc(m.rack)+'</span>':''}</td>
-      <td><label style="margin-right:12px;font-size:12px"><input type="radio" name="au${i}" value="ok" onchange="auChg(this)"${m.ms?'':''}> 일치</label>
+      <td>${esc(m.pn)}${m.inactive?' <span class="chip n" style="font-size:10px">비가동</span>':''}</td><td class="num">${esc(m.mn||'—')}</td>
+      <td>${esc(m.loc||'—')}${m.rack?' <span style="color:var(--tx3)">'+esc(m.rack)+'</span>':noRack?' <span style="color:var(--amber)">랙 미지정</span>':''}</td>
+      <td><label style="margin-right:12px;font-size:12px"><input type="radio" name="au${i}" value="ok" onchange="auChg(this)"> 일치</label>
           <label style="font-size:12px"><input type="radio" name="au${i}" value="ng" onchange="auChg(this)"${m.ms?' checked':''}> 불일치</label></td>
       <td><select class="auReal" ${m.ms?'':'disabled'}>${locOpts}</select></td>
-      <td><select class="auRack" ${m.ms?'':'disabled'}><option value="">—</option>${rackOpts}</select></td>
-    </tr>`).join('');
-  $$('#auBody tr').forEach(tr=>{
+      <td><select class="auRack" ${m.ms||noRack?'':'disabled'}><option value="">—</option>${rackOpts}</select></td>
+    </tr>`; }).join('') || `<tr><td colspan="7" class="empty">대상 금형이 없습니다</td></tr>`;
+  $$('#auBody tr[data-pn]').forEach(tr=>{
     const m=S.master.find(x=>x.pn===tr.dataset.pn&&x.mn===tr.dataset.mn);
     if(m?.ms){ tr.querySelector('.auReal').value=m.msLoc||''; tr.querySelector('.auRack').value=m.msRack||''; }
   });
@@ -2152,13 +2351,14 @@ function renderAudit(){
 function auChg(el){
   const tr=el.closest('tr'), sel=tr.querySelector('.auReal'), rk=tr.querySelector('.auRack');
   const ng = el.value==='ng';
-  sel.disabled=!ng; rk.disabled=!ng;
+  const nr=tr.dataset.norack==='1';
+  sel.disabled=!ng; rk.disabled=!ng && !nr;
   tr.style.background = ng ? 'rgba(224,82,79,.06)' : '';
-  if(!ng){ sel.value=''; rk.value=''; }
+  if(!ng){ sel.value=''; if(!nr) rk.value=''; }
   auSum();
 }
 function auSum(){
-  const trs=$$('#auBody tr');
+  const trs=$$('#auBody tr[data-pn]');
   const ok=trs.filter(t=>t.querySelector('input[value=ok]')?.checked).length;
   const ng=trs.filter(t=>t.querySelector('input[value=ng]')?.checked).length;
   $('#auSum').textContent=`대상 ${trs.length}건 · 점검 ${ok+ng}건 · 일치 ${ok} · 불일치 ${ng}`;
@@ -2192,7 +2392,7 @@ async function saveAudit(){
   }
   if(cf && cf===by){ S.fa={cf:'',cfProxy:false,cfAt:''}; renderFaSign();
     return toast('점검자와 확인자는 같을 수 없습니다',true); }
-  const trs=$$('#auBody tr');
+  const trs=$$('#auBody tr[data-pn]');
   const ok=trs.filter(t=>t.querySelector('input[value=ok]')?.checked).length;
   const ngRows=trs.filter(t=>t.querySelector('input[value=ng]')?.checked);
   if(ok+ngRows.length===0) return toast('판정이 입력되지 않았습니다',true);
@@ -2204,13 +2404,19 @@ async function saveAudit(){
       const isNg=t.querySelector('input[value=ng]')?.checked;
       return {pn:t.dataset.pn,mn:t.dataset.mn,loc:m.loc||'',v:isNg?'ng':'ok',
         real:isNg?t.querySelector('.auReal').value:(m.loc||''),
-        rack:isNg?(t.querySelector('.auRack')?.value||''):(m.rack||'')}; });
+        rack:isNg?(t.querySelector('.auRack')?.value||''):(m.rack||t.querySelector('.auRack')?.value||'')}; });
   const rec={ym,scope:'전수',at:new Date().toISOString(),cd,total:ok+ngRows.length,match:ok,miss:ngRows.length,by,cf,
     byProxy, cfProxy:!!S.fa.cfProxy, cfAt:S.fa.cfAt||new Date().toISOString(), detail};
   S.audit.unshift(rec);
+  let rkSet=0; const nowA=new Date().toISOString();
   trs.filter(t=>t.querySelector('input[value=ok]')?.checked).forEach(t=>{
     const m=S.master.find(x=>x.pn===t.dataset.pn&&x.mn===t.dataset.mn);
-    if(m){ m.ms=false; m.msLoc=''; m.msRack=''; }
+    if(m){ m.ms=false; m.msLoc=''; m.msRack='';
+      // 랙 미지정 금형을 보관장에서 찾은 경우 : 지정위치 등록
+      const rk=t.dataset.norack==='1' ? (t.querySelector('.auRack')?.value||'') : '';
+      if(rk && m.loc===STORE && !m.rack){ m.rack=rk; rkSet++;
+        S.hist.push({pn:m.pn,mn:m.mn,loc:STORE,rack:rk,at:nowA,by,kind:'정보수정',m4:false,note:`${cd} 전수 실사 · 보관장 ${rk} 에서 확인 → 지정위치 등록`}); }
+    }
   });
   ngRows.forEach(t=>{
     const m=S.master.find(x=>x.pn===t.dataset.pn&&x.mn===t.dataset.mn);
@@ -2218,10 +2424,10 @@ async function saveAudit(){
       m.msRack=t.querySelector('.auRack')?.value||'';
       m.msAt=new Date().toISOString(); m.msBy=by; m.msYm=ym; }
   });
-  await Promise.all([saveAuditLog(), saveMaster()]);
-  toast(ngRows.length
+  await Promise.all([saveAuditLog(), saveMaster(), ...(rkSet?[saveHist()]:[])]);
+  toast((rkSet?`지정위치 ${rkSet}건 등록 · `:'')+(ngRows.length
     ? `${ym} 실사 저장 — 불일치 ${ngRows.length}건, 현황판에 알람이 표시됩니다`
-    : `${ym} 실사 저장 — 전 건 일치 (${ok}건)`);
+    : `${ym} 실사 저장 — 전 건 일치 (${ok}건)`));
   S.fa={cf:'',cfProxy:false,cfAt:''};
   renderAll(); renderAudit(); renderFaSign();
   if(ngRows.length) goTab('board');
@@ -3732,6 +3938,8 @@ function tick(){
   $$('.mode').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
   $('#swMc').onchange=showMounted;
   window.addEventListener('beforeprint',()=>{ const e=$('#phStamp'); if(e) e.textContent=stampText(); });
+  // 식별표 인쇄가 끝났는데 afterprint 가 안 온 경우 대비 : 일반 인쇄는 항상 세로·식별표 숨김
+  window.addEventListener('beforeprint',()=>{ if(document.body.classList.contains('rkprint')) return; const g=document.getElementById('rkPage'); if(g) g.textContent=''; const r=$('#rkPrint'); if(r) r.innerHTML=''; });
   tick(); setInterval(tick,1000);
 })();
 
